@@ -53,6 +53,7 @@ from .ranking import (
     CharNGramIndex,
     ConfidenceGateDecision,
     RankedCandidate,
+    _confidence_query_tokens,
     _limit_ranked_candidates,
     apply_intent_disambiguation,
     clear_ranking_caches,
@@ -767,7 +768,15 @@ class CanonicalizerRuntime:
             intent_context,
             min_confidence,
         )
-        return _merge_ranked_candidates(ranked, dynamic_ranked, max_candidates)
+        query_tokens, query_tokens_no_diacritics = _confidence_query_tokens(query, language)
+        return _merge_ranked_candidates(
+            ranked,
+            dynamic_ranked,
+            max_candidates,
+            query_tokens=query_tokens,
+            query_tokens_no_diacritics=query_tokens_no_diacritics,
+            language=language,
+        )
 
     def rank_and_evaluate(
         self,
@@ -960,23 +969,48 @@ class CanonicalizerRuntime:
         if self.preparation_tasks.get(language) is task and task.done():
             self.preparation_tasks.pop(language, None)
 
+    def _clear_language_derived_caches_locked(self, language: str | None) -> None:
+        """Drop per-language source, template, and slot-index caches.
+
+        These are the largest derived allocations and would otherwise outlive
+        ``clear_index``. Every entry rebuilds on demand. The caller holds
+        ``_source_cache_lock`` so the generation bump and eviction are atomic.
+        """
+        if language is None:
+            self.language_intent_sources.clear()
+            self._language_source_generations.clear()
+            self.dynamic_registry_intents.clear()
+            self._dynamic_intent_generations.clear()
+            self.registry_slot_indexes.clear()
+            self._registry_slot_index_generations.clear()
+            self.registry_slot_index = RegistrySlotIndex({})
+            return
+        self.language_intent_sources.pop(language, None)
+        self._language_source_generations.pop(language, None)
+        self.dynamic_registry_intents.pop(language, None)
+        self._dynamic_intent_generations.pop(language, None)
+        self.registry_slot_indexes.pop(language, None)
+        self._registry_slot_index_generations.pop(language, None)
+
     def clear_index(self, language: str | None = None) -> None:
-        """Clear one language index or all indexes and invalidate active rebuilds."""
+        """Clear one language index and its derived caches, or all indexes."""
         if language is not None:
             language = normalize_language(language)
-        if language is None:
-            self.index_generation += 1
-            self._language_index_generations.clear()
-            self.indexes.clear()
-            self.rebuild_tasks.clear()
-            self.invalidate_language_preparation(None)
-        else:
-            self._language_index_generations[language] = (
-                self._language_index_generations.get(language, 0) + 1
-            )
-            self.rebuild_tasks.pop(language, None)
-            self.indexes.pop(language, None)
-            self.invalidate_language_preparation(language)
+        with self._source_cache_lock:
+            if language is None:
+                self.index_generation += 1
+                self._language_index_generations.clear()
+                self.indexes.clear()
+                self.rebuild_tasks.clear()
+                self._clear_language_derived_caches_locked(None)
+            else:
+                self._language_index_generations[language] = (
+                    self._language_index_generations.get(language, 0) + 1
+                )
+                self.rebuild_tasks.pop(language, None)
+                self.indexes.pop(language, None)
+                self._clear_language_derived_caches_locked(language)
+        self.invalidate_language_preparation(language)
         self.clear_ranking_cache(language)
         self.update_diagnostics(candidate_count=self.total_candidate_count())
 
@@ -1087,6 +1121,7 @@ class CanonicalizerRuntime:
             ):
                 return cached
             generation = self.intent_source_generation
+            index_generation = self._index_generation_for(language)
         with self._get_language_preparation_lock(language):
             with self._source_cache_lock:
                 if self._closed:
@@ -1097,6 +1132,7 @@ class CanonicalizerRuntime:
                 ):
                     return cached
                 generation = self.intent_source_generation
+                index_generation = self._index_generation_for(language)
             compiled = compile_dynamic_registry_intents(
                 self._intent_sources_for_query(language),
                 language,
@@ -1104,7 +1140,11 @@ class CanonicalizerRuntime:
                 include_area_only_templates=False,
             )
             with self._source_cache_lock:
-                if not self._closed and self.intent_source_generation == generation:
+                if (
+                    not self._closed
+                    and self.intent_source_generation == generation
+                    and self._index_generation_for(language) == index_generation
+                ):
                     self.dynamic_registry_intents[language] = compiled
                     self._dynamic_intent_generations[language] = generation
             return compiled
@@ -1134,6 +1174,7 @@ class CanonicalizerRuntime:
         language = normalize_language(language)
         with self._source_cache_lock:
             generation = self.registry_generation
+            index_generation = self._index_generation_for(language)
             # Values are stored as tuples by update_registry_slot_values; a
             # plain dict copy keeps snapshot isolation from shutdown's clear()
             # without re-wrapping every value per request.
@@ -1146,6 +1187,7 @@ class CanonicalizerRuntime:
         with self._get_language_preparation_lock(language):
             with self._source_cache_lock:
                 generation = self.registry_generation
+                index_generation = self._index_generation_for(language)
                 registry_slot_values = dict(self.registry_slot_values)
                 cached = self.registry_slot_indexes.get(language)
                 if cached is not None and self._generation_stamp_current(
@@ -1154,7 +1196,11 @@ class CanonicalizerRuntime:
                     return registry_slot_values, cached
             built = build_registry_slot_index(registry_slot_values, language)
             with self._source_cache_lock:
-                if not self._closed and self.registry_generation == generation:
+                if (
+                    not self._closed
+                    and self.registry_generation == generation
+                    and self._index_generation_for(language) == index_generation
+                ):
                     self.registry_slot_indexes[language] = built
                     self._registry_slot_index_generations[language] = generation
             return registry_slot_values, built
@@ -1166,12 +1212,17 @@ class CanonicalizerRuntime:
             if self._closed:
                 return {}
             generation = self.intent_source_generation
+            index_generation = self._index_generation_for(language)
             config_path = self.config_path
             intent_sources = dict(self.intent_sources)
         sources = load_language_intent_sources(language, config_path=config_path)
         sources.update(intent_sources)
         with self._source_cache_lock:
-            if not self._closed and self.intent_source_generation == generation:
+            if (
+                not self._closed
+                and self.intent_source_generation == generation
+                and self._index_generation_for(language) == index_generation
+            ):
                 self.language_intent_sources[language] = sources
                 self._language_source_generations[language] = generation
         return sources
@@ -2065,6 +2116,10 @@ def _merge_ranked_candidates(
     primary: tuple[RankedCandidate, ...],
     dynamic: tuple[RankedCandidate, ...],
     max_candidates: int,
+    *,
+    query_tokens: tuple[str, ...] | None = None,
+    query_tokens_no_diacritics: frozenset[str] = frozenset(),
+    language: str | None = None,
 ) -> tuple[RankedCandidate, ...]:
     """Merge ranked candidates while keeping the strongest score per text and intent."""
     selected: dict[tuple[str, str], RankedCandidate] = {}
@@ -2083,7 +2138,15 @@ def _merge_ranked_candidates(
         key=_ranked_candidate_sort_key,
         reverse=True,
     )
-    limited = list(_limit_ranked_candidates(ranked, max_candidates))
+    limited = list(
+        _limit_ranked_candidates(
+            ranked,
+            max_candidates,
+            query_tokens=query_tokens,
+            query_tokens_no_diacritics=query_tokens_no_diacritics,
+            language=language,
+        )
+    )
     # Within-pass tie handling ran before the merge; re-resolve an exact
     # cross-pass final-score tie between opposing intents the same way.
     apply_intent_disambiguation(limited)

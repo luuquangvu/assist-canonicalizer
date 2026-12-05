@@ -33,6 +33,7 @@ from custom_components.assist_canonicalizer.ranking import (
     WildcardVariantGroup,
     _best_positional_score,
     _calculate_slot_penalty,
+    _candidates_meaningfully_compete,
     _check_and_calculate_conflict_penalty,
     _get_prepared_hotwords,
     _get_wildcard_slot_tokens,
@@ -826,6 +827,357 @@ def test_accepted_candidate_uses_literal_evidence_from_equivalent_action_variant
     assert decision.relaxation_used
 
 
+def _action_evidence_candidates(
+    competitor_text: str,
+    competitor_slots: str,
+) -> tuple[RankedCandidate, RankedCandidate, RankedCandidate]:
+    """Return a leader, opposing-action rival, and same-intent action variant."""
+    top = RankedCandidate(
+        candidate=Candidate(
+            text="the kitchen fan off",
+            intent_name="HassTurnOff",
+            language="en",
+            metadata={
+                "slots": '{"area":"kitchen","domain":"fan"}',
+                "static_slots": "domain",
+                "literal_text": "fan off",
+            },
+        ),
+        scores=ScoreBreakdown(0.67, 0.67, 0.67, 0.67, 0.67),
+    )
+    competitor = RankedCandidate(
+        candidate=Candidate(
+            text=competitor_text,
+            intent_name="HassTurnOn",
+            language="en",
+            metadata={
+                "slots": competitor_slots,
+                "static_slots": "domain",
+                "literal_text": "fan on",
+            },
+        ),
+        scores=ScoreBreakdown(0.66, 0.66, 0.66, 0.66, 0.66),
+    )
+    action_variant = RankedCandidate(
+        candidate=Candidate(
+            text="stop the fan",
+            intent_name="HassTurnOff",
+            language="en",
+            metadata={
+                "slots": '{"domain":"fan"}',
+                "static_slots": "domain",
+                "literal_text": "stop",
+            },
+        ),
+        scores=ScoreBreakdown(0.65, 0.65, 0.65, 0.80, 0.65),
+    )
+    return top, competitor, action_variant
+
+
+@pytest.mark.parametrize("area", ["kitchen", "Kitchen"])
+def test_accepted_candidate_uses_literal_evidence_from_other_intent_target(area: str) -> None:
+    """Use an action word carried by a same-intent variant with another target."""
+    top, competitor, action_variant = _action_evidence_candidates(
+        "the kitchen fan on",
+        orjson.dumps({"area": area, "domain": "fan"}).decode(),
+    )
+
+    decision = evaluate_confidence_gates(
+        (top, competitor, action_variant),
+        query="stop the kitchen fan",
+        language="en",
+    )
+
+    assert decision.accepted_candidate is top
+    assert decision.meaningful_competitor is competitor
+    assert decision.margin_policy == "supported_intent_literal_action_evidence"
+    assert decision.relaxation_used
+
+
+@pytest.mark.parametrize(
+    ("area", "domain"), [("bedroom", "fan"), ("kitchen", "light"), ("kitchen annex", "fan")]
+)
+def test_intent_wide_action_evidence_keeps_target_margin_for_incompatible_targets(
+    area: str, domain: str
+) -> None:
+    """Do not relax the target margin when the competing actions target other devices."""
+    top, competitor, action_variant = _action_evidence_candidates(
+        f"the {area} {domain} on",
+        orjson.dumps({"area": area, "domain": domain}).decode(),
+    )
+
+    decision = evaluate_confidence_gates(
+        (top, competitor, action_variant),
+        query=f"stop the {area} {domain}",
+        language="en",
+    )
+
+    assert not decision.accepted
+    assert decision.margin_policy == "opposing_action_base_margin"
+    assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+@pytest.mark.parametrize("competitor_class", ["garage", "blind"])
+def test_intent_wide_action_evidence_checks_device_class(competitor_class: str) -> None:
+    """An action word from another variant cannot resolve conflicting cover classes."""
+
+    def cover(
+        intent: str, action: str, device_class: str, area: str, score: float
+    ) -> RankedCandidate:
+        """Build a cover command with a fixed class and optional spoken area."""
+        slots = {"domain": "cover", "device_class": device_class}
+        if area:
+            slots["area"] = area
+        return RankedCandidate(
+            candidate=Candidate(
+                text=" ".join(filter(None, (action, "the", area, device_class))),
+                intent_name=intent,
+                language="en",
+                metadata={
+                    "slots": orjson.dumps(slots).decode(),
+                    "static_slots": "domain,device_class",
+                    "literal_text": action,
+                },
+            ),
+            scores=ScoreBreakdown(score, score, score, score, score),
+        )
+
+    top = cover("HassTurnOff", "shut", "garage", "kitchen", 0.67)
+    competitor = cover("HassTurnOn", "open", competitor_class, "kitchen", 0.66)
+    variant = cover("HassTurnOff", "close", "garage", "", 0.65)
+    decision = evaluate_confidence_gates(
+        (top, competitor, variant), query=f"close the kitchen {competitor_class}", language="en"
+    )
+    if competitor_class == "garage":
+        assert decision.accepted_candidate is top
+        assert decision.margin_policy == "supported_intent_literal_action_evidence"
+    else:
+        assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+        assert decision.margin_policy == "opposing_action_base_margin"
+
+
+@pytest.mark.parametrize("competitor_name", ["floor fan", "ceiling fan"])
+@pytest.mark.parametrize("competitor_name_is_fixed", [True, False])
+def test_intent_wide_action_evidence_checks_fixed_names(
+    competitor_name: str, competitor_name_is_fixed: bool
+) -> None:
+    """An action word cannot resolve conflicting fixed and spoken device names."""
+    top, competitor, variant = _action_evidence_candidates(
+        f"the kitchen {competitor_name} on", '{"area":"kitchen","domain":"fan"}'
+    )
+
+    def with_name(item: RankedCandidate, name: str, *, fixed: bool) -> RankedCandidate:
+        """Bind a fixed or spoken device name."""
+        slots = {**item.candidate.parsed_slots, "name": name}
+        metadata = {
+            **item.candidate.metadata,
+            "slots": orjson.dumps(slots).decode(),
+            "static_slots": "domain,name" if fixed else "domain",
+        }
+        return replace(item, candidate=replace(item.candidate, metadata=metadata))
+
+    top = with_name(top, "floor fan", fixed=True)
+    competitor = with_name(competitor, competitor_name, fixed=competitor_name_is_fixed)
+    decision = evaluate_confidence_gates(
+        (top, competitor, variant), query=f"stop the kitchen {competitor_name}", language="en"
+    )
+    if competitor_name == "floor fan":
+        assert decision.accepted_candidate is top
+    else:
+        assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+@pytest.mark.parametrize("fixed_name", ["all", "floor fan"])
+def test_intent_wide_action_evidence_compares_fixed_and_omitted_names(fixed_name: str) -> None:
+    """Only a broad fixed name is equivalent to an unnamed domain/area target."""
+    top, competitor, variant = _action_evidence_candidates(
+        "the kitchen fan on", '{"area":"kitchen","domain":"fan"}'
+    )
+    metadata = {
+        **top.candidate.metadata,
+        "slots": orjson.dumps({**top.candidate.parsed_slots, "name": fixed_name}).decode(),
+        "static_slots": "domain,name",
+    }
+    top = replace(top, candidate=replace(top.candidate, metadata=metadata))
+    decision = evaluate_confidence_gates(
+        (top, competitor, variant), query="stop the kitchen fan", language="en"
+    )
+    if fixed_name == "all":
+        assert decision.accepted_candidate is top
+        assert decision.margin_policy == "supported_intent_literal_action_evidence"
+    else:
+        assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+def test_intent_wide_action_evidence_excludes_optional_determiners() -> None:
+    """A determiner on another target cannot resolve opposing actions."""
+    top, competitor, variant = _action_evidence_candidates(
+        "the kitchen fan on", '{"area":"kitchen","domain":"fan"}'
+    )
+    implicit_variant = replace(
+        variant,
+        candidate=Candidate(
+            text="the fan",
+            intent_name=top.candidate.intent_name,
+            language="en",
+            metadata={"slots": '{"name":"fan"}', "literal_variants": '[[],["the"]]'},
+        ),
+    )
+
+    decision = evaluate_confidence_gates(
+        (top, competitor, implicit_variant), query="the kitchen fan", language="en"
+    )
+
+    assert not decision.accepted
+    assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+def test_slotless_candidate_competes_with_static_slot_competitor() -> None:
+    """An empty competitor payload is not a target reinterpretation of generic text."""
+    top = Candidate(
+        text="turn on the light",
+        intent_name="HassTurnOn",
+        language="en",
+        metadata={"literal_text": "turn on the light"},
+    )
+    competitor = Candidate(
+        text="turn on the light",
+        intent_name="HassTurnOn",
+        language="en",
+        metadata={
+            "slots": '{"domain":"light"}',
+            "static_slots": "domain",
+            "literal_text": "turn on the light",
+        },
+    )
+
+    assert _candidates_meaningfully_compete(
+        top,
+        competitor,
+        query_tokens=("turn", "on", "the", "light"),
+        query_tokens_no_diacritics=frozenset({"turn", "on", "the", "light"}),
+        language="en",
+    )
+
+
+def _weather_target_reinterpretation_candidates() -> tuple[RankedCandidate, RankedCandidate]:
+    """Return a generic weather leader and a target-only reinterpretation rival."""
+    top = RankedCandidate(
+        candidate=Candidate(
+            text="what is the weather",
+            intent_name="HassGetWeather",
+            language="en",
+            metadata={"literal_text": "what is the weather"},
+        ),
+        scores=ScoreBreakdown(0.75, 0.75, 0.75, 0.75, 0.75),
+    )
+    competitor = RankedCandidate(
+        candidate=Candidate(
+            text="what is the weather in weather",
+            intent_name="HassGetWeather",
+            language="en",
+            metadata={
+                "slots": '{"name":"Weather"}',
+                "literal_text": "what is the weather in",
+            },
+        ),
+        scores=ScoreBreakdown(0.74, 0.74, 0.74, 0.74, 0.74),
+    )
+    return top, competitor
+
+
+@pytest.mark.parametrize("query", ["what is the weather", "what is the weathr", "weather in July"])
+def test_accepted_candidate_ignores_target_reinterpretation_of_generic_text(query: str) -> None:
+    """Do not treat a generic candidate's own words as a competing target."""
+    top, competitor = _weather_target_reinterpretation_candidates()
+
+    decision = evaluate_confidence_gates(
+        (top, competitor),
+        query=query,
+        language="en",
+    )
+
+    assert decision.accepted_candidate is top
+    assert decision.meaningful_competitor is None
+    assert decision.margin_policy == "no_competitor"
+
+
+@pytest.mark.parametrize(
+    "query", ["what is the weather in weathr", "what is the forecast in Weather"]
+)
+def test_target_reinterpretation_competes_when_query_requests_a_target(query: str) -> None:
+    """Keep a requested target in competition even when its name is a common word."""
+    top, competitor = _weather_target_reinterpretation_candidates()
+
+    decision = evaluate_confidence_gates(
+        (top, competitor),
+        query=query,
+        language="en",
+    )
+
+    assert decision.meaningful_competitor is competitor
+    assert not decision.accepted
+    assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+def test_unaccented_target_phrase_keeps_named_weather_competitor() -> None:
+    """An unaccented cue and name still request the named weather target."""
+    top = RankedCandidate(
+        candidate=Candidate(
+            text="quelle est la météo",
+            intent_name="HassGetWeather",
+            language="fr",
+            metadata={"literal_text": "quelle est la météo"},
+        ),
+        scores=ScoreBreakdown(0.75, 0.75, 0.75, 0.75, 0.75),
+    )
+    competitor = RankedCandidate(
+        candidate=Candidate(
+            text="quelle est la météo à météo",
+            intent_name="HassGetWeather",
+            language="fr",
+            metadata={"slots": '{"name":"Météo"}', "literal_text": "quelle est la météo à"},
+        ),
+        scores=ScoreBreakdown(0.74, 0.74, 0.74, 0.74, 0.74),
+    )
+
+    decision = evaluate_confidence_gates(
+        (top, competitor), query="quelle est la prévision a meteo", language="fr"
+    )
+
+    assert decision.meaningful_competitor is competitor
+    assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+
+
+def test_capping_keeps_target_competitor_requested_by_the_query() -> None:
+    """Retain a query-named target when capping same-intent slotless variants."""
+    top, target = _weather_target_reinterpretation_candidates()
+    sibling = RankedCandidate(
+        candidate=Candidate(
+            text="what is the weather please",
+            intent_name="HassGetWeather",
+            language="en",
+            metadata={"literal_text": "what is the weather please"},
+        ),
+        scores=ScoreBreakdown(0.74, 0.74, 0.74, 0.74, 0.74),
+    )
+    items = (
+        ranking._RankedItem(0.75, top.candidate, 0.75, 0.75, 0.75, 0.75, 0, 0.0, 1),
+        ranking._RankedItem(0.74, sibling.candidate, 0.74, 0.74, 0.74, 0.74, 1, 0.0, 1),
+        ranking._RankedItem(0.73, target.candidate, 0.73, 0.73, 0.73, 0.73, 2, 0.0, 1),
+    )
+
+    selected = ranking._limit_ranked_items(
+        items,
+        2,
+        query_tokens=("what", "is", "the", "weather", "in", "weather"),
+        query_tokens_no_diacritics=frozenset({"what", "is", "the", "weather", "in"}),
+        language="en",
+    )
+
+    assert [item.candidate for item in selected] == [top.candidate, target.candidate]
+
+
 def test_accepted_candidate_does_not_relax_shared_target_literal_evidence() -> None:
     """A shared target noun is not enough to choose between opposing actions."""
     top = RankedCandidate(
@@ -1490,6 +1842,54 @@ def test_accepted_candidate_rejects_action_incompatible_weaker_intent_evidence()
     assert decision.rejection_reason is FallbackReason.LOW_CONFIDENCE
     assert decision.margin_policy == "action_incompatible_weaker_intent_evidence"
     assert decision.action_incompatible_competition
+
+
+def test_safe_intent_evidence_relaxation_requires_action_literal_support() -> None:
+    """Do not relax a close action margin without supported action wording."""
+    top = RankedCandidate(
+        candidate=Candidate(
+            text="skip in the kitchen",
+            intent_name="HassMediaNext",
+            language="en",
+            metadata={
+                "slots": '{"area":"kitchen"}',
+                "literal_text": "skip",
+            },
+        ),
+        scores=ScoreBreakdown(0.67, 0.67, 0.67, 0.70, 0.67),
+    )
+    competitor = RankedCandidate(
+        candidate=Candidate(
+            text="pause in the kitchen",
+            intent_name="HassPauseTimer",
+            language="en",
+            metadata={
+                "slots": '{"area":"kitchen"}',
+                "literal_text": "pause",
+            },
+        ),
+        scores=ScoreBreakdown(0.65, 0.65, 0.65, 0.58, 0.65),
+    )
+    implicit_variant = RankedCandidate(
+        candidate=Candidate(
+            text="media in the kitchen",
+            intent_name="HassMediaNext",
+            language="en",
+            metadata={"slots": '{"area":"kitchen","name":"media"}'},
+        ),
+        scores=ScoreBreakdown(0.60, 0.60, 0.60, 0.60, 0.60),
+    )
+
+    decision = evaluate_confidence_gates(
+        (top, competitor, implicit_variant),
+        query="what is in the kitchen",
+        language="en",
+    )
+
+    assert not decision.accepted
+    assert decision.rejection_reason is FallbackReason.LOW_MARGIN
+    assert decision.margin_policy == "unknown_action_base_margin"
+    assert not decision.relaxation_used
 
 
 def test_accepted_candidate_relaxes_safe_non_action_intent_evidence() -> None:

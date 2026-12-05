@@ -509,6 +509,112 @@ def test_language_smoke_rejects_target_semantic_drift(drift: str, value: object)
     )
 
 
+def _language_smoke_command(language: str) -> benchmark.LanguageSmokeCommand:
+    """Return a minimal typed smoke command for orchestration tests."""
+    return benchmark.LanguageSmokeCommand(
+        language=language,
+        text="turn on the lamp",
+        target_entity_id="light.living_room_rgbww_lights",
+        target_domain="light",
+        expected_slots=(("name", "Living Room Lamp"),),
+    )
+
+
+@pytest.mark.asyncio
+async def test_language_smoke_prepares_and_releases_one_language_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bound memory by keeping only the active smoke language index resident."""
+    events: list[tuple[str, str]] = []
+
+    async def prepare_languages(
+        _session: object,
+        languages: tuple[str, ...],
+    ) -> dict[str, object]:
+        """Record preparation of the requested language."""
+        language = next(iter(languages))
+        events.append(("prepare", language))
+        return {language: {"candidate_count": 1}}
+
+    async def release_language_indexes(_session: object, language: str | None) -> None:
+        """Record release of one language or all languages."""
+        events.append(("release", "" if language is None else language))
+
+    async def execute_command(
+        _session: object,
+        command: benchmark.LanguageSmokeCommand,
+        _agent_id: str,
+    ) -> dict[str, object]:
+        """Record execution of one smoke command."""
+        events.append(("execute", command.language))
+        return {"language": command.language}
+
+    monkeypatch.setattr(benchmark, "_prepare_languages", prepare_languages)
+    monkeypatch.setattr(benchmark, "_release_language_indexes", release_language_indexes)
+    monkeypatch.setattr(benchmark, "_execute_language_smoke_command", execute_command)
+
+    results, prepared = await benchmark._execute_language_smoke(
+        MagicMock(),
+        (_language_smoke_command("de"), _language_smoke_command("fr")),
+        "agent",
+    )
+
+    assert results == [{"language": "de"}, {"language": "fr"}]
+    assert prepared == {"de": {"candidate_count": 1}, "fr": {"candidate_count": 1}}
+    assert events == [
+        ("release", ""),
+        ("prepare", "de"),
+        ("execute", "de"),
+        ("release", "de"),
+        ("prepare", "fr"),
+        ("execute", "fr"),
+        ("release", "fr"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_language_smoke_releases_language_when_requests_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Do not retain an index for a smoke language whose requests raised."""
+    executed: list[str] = []
+    released: list[str | None] = []
+
+    async def prepare_languages(
+        _session: object,
+        languages: tuple[str, ...],
+    ) -> dict[str, object]:
+        """Record preparation of the requested language."""
+        return {next(iter(languages)): {"candidate_count": 1}}
+
+    async def release_language_indexes(_session: object, language: str | None) -> None:
+        """Record release of one language or all languages."""
+        released.append(language)
+
+    async def execute_command(
+        _session: object,
+        command: benchmark.LanguageSmokeCommand,
+        _agent_id: str,
+    ) -> dict[str, object]:
+        """Record and fail one smoke request."""
+        executed.append(command.language)
+        raise benchmark.BenchmarkError("smoke failed")
+
+    monkeypatch.setattr(benchmark, "_prepare_languages", prepare_languages)
+    monkeypatch.setattr(benchmark, "_release_language_indexes", release_language_indexes)
+    monkeypatch.setattr(benchmark, "_execute_language_smoke_command", execute_command)
+
+    with pytest.raises(benchmark.BenchmarkError, match="smoke failed"):
+        await benchmark._execute_language_smoke(
+            MagicMock(),
+            (_language_smoke_command("de"),),
+            "agent",
+        )
+
+    assert executed == ["de"]
+    assert released == [None, "de"]
+
+
 @pytest.mark.asyncio
 async def test_domain_entity_states_observes_only_the_managed_target_domain(
     monkeypatch: pytest.MonkeyPatch,

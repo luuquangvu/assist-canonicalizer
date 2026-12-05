@@ -9,6 +9,7 @@ from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from functools import lru_cache, partial
 from heapq import nlargest, nsmallest
+from itertools import pairwise
 from math import isclose
 from typing import NamedTuple, TypedDict, overload
 
@@ -3012,6 +3013,10 @@ def _finalize_ranked_candidates(
     rehydrated_cache: dict[int, tuple[str, dict[str, str]]],
     disambiguation_limit: int,
     max_candidates: int,
+    *,
+    query_tokens: tuple[str, ...] | None = None,
+    query_tokens_no_diacritics: frozenset[str] = frozenset(),
+    language: str | None = None,
 ) -> tuple[RankedCandidate, ...]:
     """Sort scored items, cap the list, and resolve intent ties."""
     intent_tie_preferences = _intent_tie_preferences_by_index(
@@ -3031,6 +3036,9 @@ def _finalize_ranked_candidates(
     bounded_ranked_tuples = _limit_ranked_items(
         ranked_tuples,
         disambiguation_limit,
+        query_tokens=query_tokens,
+        query_tokens_no_diacritics=query_tokens_no_diacritics,
+        language=language,
     )
     ranked = [
         RankedCandidate(
@@ -3375,12 +3383,16 @@ def rank_candidates(
         prefilter_state.bm25_scoring,
         context,
     )
+    query_tokens, query_tokens_no_diacritics = _confidence_query_tokens(query, language)
     return _finalize_ranked_candidates(
         ranked_tuples,
         slot_preferences,
         rehydrated_cache,
         max(2, max_candidates),
         max_candidates,
+        query_tokens=query_tokens,
+        query_tokens_no_diacritics=query_tokens_no_diacritics,
+        language=language,
     )
 
 
@@ -3448,7 +3460,9 @@ def _candidate_has_explicit_supported_literal_variant(
     query_tokens_no_diacritics: frozenset[str],
     language: str | None,
 ) -> bool:
-    """Return whether the query supports one non-empty grammar literal variant."""
+    """Return whether the query supports wording from a non-implicit grammar."""
+    if candidate.has_implicit_literal_variant:
+        return False
     return any(
         variant
         and _payload_tokens_have_query_anchor(
@@ -3606,15 +3620,39 @@ def _surface_payloads_are_nested(candidate: Candidate, other: Candidate) -> bool
     )
 
 
+_TARGET_SLOT_NAMES = ENTITY_SLOT_NAME_SET | LOCATION_SLOT_NAME_SET | {"domain", "device_class"}
+
+
+def _slots_for_target_comparison(candidate: Candidate) -> JsonObjectType:
+    """Normalize textual target bindings while preserving other slot values."""
+    return {
+        slot: normalize_text(value)
+        if slot in _TARGET_SLOT_NAMES and isinstance(value, str)
+        else value
+        for slot, value in candidate.parsed_slots.items()
+    }
+
+
 def _candidates_share_executable_target(candidate: Candidate, other: Candidate) -> bool:
     """Return whether candidates describe the same target payload."""
     if candidate.parsed_slots == other.parsed_slots:
         return True
-    candidate_payload = candidate.surface_slot_tokens
-    other_payload = other.surface_slot_tokens
-    return bool(candidate_payload and other_payload) and (
-        candidate_payload.issubset(other_payload) or other_payload.issubset(candidate_payload)
-    )
+    slots = _slots_for_target_comparison(candidate)
+    other_slots = _slots_for_target_comparison(other)
+    if slots == other_slots:
+        return True
+    for slot in _TARGET_SLOT_NAMES.intersection(slots, other_slots):
+        if slots[slot] != other_slots[slot]:
+            return False
+    if (
+        "name" in _static_slot_names(candidate) or "name" in _static_slot_names(other)
+    ) and slots.get("name") != other_slots.get("name"):
+        # Domain targets can encode the same scope with an omitted name or static "all".
+        return slots.get("domain") is not None and {"name": "all", **slots} == {
+            "name": "all",
+            **other_slots,
+        }
+    return _surface_payloads_are_nested(candidate, other)
 
 
 def _candidate_has_nonliteral_target_token(
@@ -3648,25 +3686,28 @@ def _intent_group_has_unique_supported_literal(
     query_tokens: tuple[str, ...],
     query_tokens_no_diacritics: frozenset[str],
     language: str | None,
+    *,
+    same_target_only: bool = True,
 ) -> bool:
-    """Return whether only the candidate's equivalent group has literal evidence.
+    """Return whether only the candidate's intent group has literal evidence.
 
     Candidate generation emits multiple word-order and slot-decomposition
     variants for one executable intent/target. Confidence is evaluated on that
     semantic group so an exact grammar action on one variant can disambiguate a
-    higher-scoring sibling from an opposing action.
+    higher-scoring sibling from an opposing action. Broader intent-wide evidence
+    is available when a target variant carries the query's action word.
     """
 
-    def _equivalent_group(seed: Candidate) -> tuple[Candidate, ...]:
+    def _intent_group(seed: Candidate) -> tuple[Candidate, ...]:
         return tuple(
             item.candidate
             for item in ranked
             if item.candidate.intent_name == seed.intent_name
-            and _candidates_share_executable_target(seed, item.candidate)
+            and (not same_target_only or _candidates_share_executable_target(seed, item.candidate))
         )
 
-    candidate_group = _equivalent_group(candidate)
-    other_group = _equivalent_group(other)
+    candidate_group = _intent_group(candidate)
+    other_group = _intent_group(other)
     if not any(
         _candidate_has_explicit_supported_literal_variant(
             grouped,
@@ -3691,6 +3732,7 @@ def _intent_group_has_unique_supported_literal(
     candidate_literal_tokens = frozenset(
         token
         for grouped in candidate_group
+        if not grouped.has_implicit_literal_variant
         for variant in grouped.literal_variants
         for token in variant
     )
@@ -3780,11 +3822,18 @@ def _intent_has_supported_literal_variant(
     query_tokens: tuple[str, ...],
     query_tokens_no_diacritics: frozenset[str],
     language: str | None,
+    *,
+    explicit: bool = False,
 ) -> bool:
     """Return whether any generated variant supplies complete intent wording."""
+    matcher = (
+        _candidate_has_explicit_supported_literal_variant
+        if explicit
+        else _candidate_has_supported_literal_variant
+    )
     return any(
         item.candidate.intent_name == candidate.intent_name
-        and _candidate_has_supported_literal_variant(
+        and matcher(
             item.candidate,
             query_tokens,
             query_tokens_no_diacritics,
@@ -3792,6 +3841,60 @@ def _intent_has_supported_literal_variant(
         )
         for item in ranked
     )
+
+
+def _query_has_explicit_target_request(
+    candidate: Candidate,
+    other: Candidate,
+    query_tokens: tuple[str, ...],
+    language: str | None,
+) -> bool:
+    """Return whether the query carries target wording beyond the generic text."""
+    target_tokens = other.surface_slot_tokens
+    # A shared noun in the rival's target phrase (e.g. "in Weather") need
+    # not occur twice when the query paraphrases the generic wording.
+    target_phrases = {
+        (
+            normalize_text_no_diacritics_from_normalized(cue, language),
+            normalize_text_no_diacritics_from_normalized(target, language),
+        )
+        for cue, target in pairwise(other.normalized_tokens)
+        if cue not in candidate.normalized_tokens_set and target in target_tokens
+    }
+    if target_phrases:
+        folded_query = (
+            normalize_text_no_diacritics_from_normalized(token, language) for token in query_tokens
+        )
+        if any(pair in target_phrases for pair in pairwise(folded_query)):
+            return True
+    remaining_candidate_tokens = list(candidate.normalized_tokens)
+    unmatched_query_tokens: list[str] = []
+    for token in query_tokens:
+        if token in remaining_candidate_tokens:
+            remaining_candidate_tokens.remove(token)
+        else:
+            unmatched_query_tokens.append(token)
+
+    for token in unmatched_query_tokens:
+        folded = frozenset((normalize_text_no_diacritics(token, language),))
+        generic_match = next(
+            (
+                generic_token
+                for generic_token in remaining_candidate_tokens
+                if _payload_tokens_have_query_anchor(
+                    frozenset((generic_token,)), (token,), folded, language
+                )
+            ),
+            None,
+        )
+        if generic_match is not None:
+            remaining_candidate_tokens.remove(generic_match)
+        elif any(
+            _payload_tokens_have_query_anchor(frozenset((target,)), (token,), folded, language)
+            for target in target_tokens
+        ):
+            return True
+    return False
 
 
 def _candidates_meaningfully_compete(
@@ -3821,6 +3924,23 @@ def _candidates_meaningfully_compete(
     other_payload = other.surface_slot_tokens
     if candidate_payload and candidate_payload == other_payload:
         return False
+    if (
+        not candidate.parsed_slots
+        and other_payload
+        and other_payload <= candidate.normalized_tokens_set
+        and (
+            query_tokens is None
+            or not _query_has_explicit_target_request(
+                candidate,
+                other,
+                query_tokens,
+                language,
+            )
+        )
+    ):
+        # A target-only reinterpretation of words already in the generic text
+        # must not outrank that text's own intent unless the query asks for it.
+        return False
     if _surface_payloads_are_nested(candidate, other):
         return False
 
@@ -3842,6 +3962,10 @@ def _candidates_meaningfully_compete(
 def _limit_ranked_items(
     ranked_items: Sequence[_RankedItem],
     limit: int,
+    *,
+    query_tokens: tuple[str, ...] | None = None,
+    query_tokens_no_diacritics: frozenset[str] = frozenset(),
+    language: str | None = None,
 ) -> list[_RankedItem]:
     """Cap ranked items while retaining the nearest meaningful competitor."""
     selected = list(ranked_items[:limit])
@@ -3849,14 +3973,27 @@ def _limit_ranked_items(
         return selected
     top_candidate = selected[0].candidate
     if any(
-        _candidates_meaningfully_compete(top_candidate, item.candidate) for item in selected[1:]
+        _candidates_meaningfully_compete(
+            top_candidate,
+            item.candidate,
+            query_tokens=query_tokens,
+            query_tokens_no_diacritics=query_tokens_no_diacritics,
+            language=language,
+        )
+        for item in selected[1:]
     ):
         return selected
     competitor = next(
         (
             item
             for item in ranked_items[limit:]
-            if _candidates_meaningfully_compete(top_candidate, item.candidate)
+            if _candidates_meaningfully_compete(
+                top_candidate,
+                item.candidate,
+                query_tokens=query_tokens,
+                query_tokens_no_diacritics=query_tokens_no_diacritics,
+                language=language,
+            )
         ),
         None,
     )
@@ -3868,6 +4005,10 @@ def _limit_ranked_items(
 def _limit_ranked_candidates(
     ranked: Sequence[RankedCandidate],
     limit: int,
+    *,
+    query_tokens: tuple[str, ...] | None = None,
+    query_tokens_no_diacritics: frozenset[str] = frozenset(),
+    language: str | None = None,
 ) -> tuple[RankedCandidate, ...]:
     """Cap public ranked candidates while retaining a confidence competitor."""
     selected = list(ranked[:limit])
@@ -3875,14 +4016,27 @@ def _limit_ranked_candidates(
         return tuple(selected)
     top_candidate = selected[0].candidate
     if any(
-        _candidates_meaningfully_compete(top_candidate, item.candidate) for item in selected[1:]
+        _candidates_meaningfully_compete(
+            top_candidate,
+            item.candidate,
+            query_tokens=query_tokens,
+            query_tokens_no_diacritics=query_tokens_no_diacritics,
+            language=language,
+        )
+        for item in selected[1:]
     ):
         return tuple(selected)
     competitor = next(
         (
             item
             for item in ranked[limit:]
-            if _candidates_meaningfully_compete(top_candidate, item.candidate)
+            if _candidates_meaningfully_compete(
+                top_candidate,
+                item.candidate,
+                query_tokens=query_tokens,
+                query_tokens_no_diacritics=query_tokens_no_diacritics,
+                language=language,
+            )
         ),
         None,
     )
@@ -4479,6 +4633,38 @@ def _gate_supported_literal_action_evidence(
     return None
 
 
+def _gate_supported_intent_literal_action_evidence(
+    ranked: Sequence[RankedCandidate],
+    evidence: _GateEvidence,
+) -> ConfidenceGateDecision | None:
+    """Accept when the top action's whole intent has unique literal support."""
+    if (
+        evidence.query_tokens is not None
+        and evidence.opposing_actions
+        and _candidates_share_executable_target(
+            evidence.top.candidate,
+            evidence.competitor.candidate,
+        )
+        and _intent_group_has_unique_supported_literal(
+            ranked,
+            evidence.top.candidate,
+            evidence.competitor.candidate,
+            evidence.query_tokens,
+            evidence.query_tokens_no_diacritics,
+            evidence.language,
+            same_target_only=False,
+        )
+    ):
+        return _gate_decision(
+            evidence,
+            margin_policy="supported_intent_literal_action_evidence",
+            required_margin=0.0,
+            relaxation_used=True,
+            accepted_candidate=evidence.top,
+        )
+    return None
+
+
 def _gate_safe_intent_relaxation(
     ranked: Sequence[RankedCandidate],
     evidence: _GateEvidence,
@@ -4489,6 +4675,19 @@ def _gate_safe_intent_relaxation(
         evidence.competitor,
         evidence.margin,
         evidence.min_margin,
+    ):
+        return None
+    if (
+        evidence.top_is_action
+        and evidence.query_tokens is not None
+        and not _intent_has_supported_literal_variant(
+            ranked,
+            evidence.top.candidate,
+            evidence.query_tokens,
+            evidence.query_tokens_no_diacritics,
+            evidence.language,
+            explicit=True,
+        )
     ):
         return None
     empty_slot_relaxation = not evidence.top.candidate.parsed_slots and not (
@@ -4618,6 +4817,7 @@ _GATE_POLICY_CHECKS = (
     _gate_read_only_incomplete_literal,
     _gate_state_change_incomplete_literal,
     _gate_supported_literal_action_evidence,
+    _gate_supported_intent_literal_action_evidence,
     _gate_safe_intent_relaxation,
     _gate_high_confidence_relaxation,
     _gate_weak_zero_intent_evidence,
