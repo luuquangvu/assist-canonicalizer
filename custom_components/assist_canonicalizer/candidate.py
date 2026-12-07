@@ -370,9 +370,9 @@ def _literal_variants_from_loaded(loaded: object) -> tuple[frozenset[str], ...] 
     return tuple(variants)
 
 
-def _decode_candidate_metadata_dict(candidate: Candidate, key: str) -> JsonObjectType:
+def decode_candidate_metadata_dict(metadata: Mapping[str, str], key: str) -> JsonObjectType:
     """Helper to read, validate, JSON decode, and check dict for candidate metadata key."""
-    val = candidate.metadata.get(key)
+    val = metadata.get(key)
     if not isinstance(val, str) or not val:
         return {}
     try:
@@ -384,12 +384,12 @@ def _decode_candidate_metadata_dict(candidate: Candidate, key: str) -> JsonObjec
 
 def candidate_slot_map(candidate: Candidate) -> JsonObjectType:
     """Return decoded candidate slot metadata."""
-    return _decode_candidate_metadata_dict(candidate, "slots")
+    return decode_candidate_metadata_dict(candidate.metadata, "slots")
 
 
 def candidate_raw_slot_map(candidate: Candidate) -> JsonObjectType:
     """Return decoded raw candidate slot metadata."""
-    return _decode_candidate_metadata_dict(candidate, "slots_raw")
+    return decode_candidate_metadata_dict(candidate.metadata, "slots_raw")
 
 
 def slot_alias_values_by_key[T](
@@ -418,12 +418,18 @@ def slot_alias_values_by_key[T](
 
 def candidate_dedupe_preference_key(candidate: Candidate) -> tuple[int, int, int, int]:
     """Return a source-first HassIL-aligned candidate dedupe key."""
-    slots = candidate_slot_map(candidate)
+    return slot_dedupe_preference_key(candidate.source, candidate_slot_map(candidate))
+
+
+def slot_dedupe_preference_key(
+    source: CandidateSource, slots: Mapping[str, object]
+) -> tuple[int, int, int, int]:
+    """Compare resolved bindings before or after candidate serialization."""
     has_generic_entity = bool(slots.keys() & ENTITY_SLOT_NAME_SET)
     has_location = bool(slots.keys() & LOCATION_SLOT_NAME_SET)
     has_domain = "domain" in slots
     return (
-        -candidate.source_priority,
+        -candidate_source_priority(source),
         int(has_location and has_domain),
         int(has_generic_entity),
         int(not has_domain),

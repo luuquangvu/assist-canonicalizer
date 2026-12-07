@@ -5560,6 +5560,23 @@ def test_prepare_bm25_scoring_rescales_dynamic_scores_to_reference_max() -> None
     assert scoring.score_at(0) < 1.0
 
 
+def test_bm25_reference_max_reuses_static_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dynamic normalization reuses the static maximum without a second posting scan."""
+    reference = BM25Index.from_normalized_texts(("turn on kitchen light", "kitchen"))
+    candidates = (Candidate(text="kitchen radio", intent_name="HassTurnOn"),)
+    tokens = ("turn", "on", "kitchen", "light")
+    expected = ranking._prepare_bm25_scoring(candidates, tokens, None, reference)
+    maxima: ranking.Bm25QueryMaxima = {}
+    ranking._prepare_bm25_scoring(candidates, tokens, reference, None, maxima)
+
+    def unexpected_scan(*args: object) -> dict[int, float]:
+        pytest.fail("reference postings were read twice for the same query")
+
+    monkeypatch.setattr(BM25Index, "raw_scores_sparse", unexpected_scan)
+    actual = ranking._prepare_bm25_scoring(candidates, tokens, None, reference, maxima)
+    assert actual == expected
+
+
 def test_multiwildcard_partial_rehydration_fails_closed() -> None:
     """Never leak a literal placeholder token from a partly aligned template."""
     register_custom_wildcards_from_sources(

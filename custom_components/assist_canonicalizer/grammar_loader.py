@@ -6,6 +6,8 @@ import contextlib
 import logging
 import re
 import unicodedata
+from array import array
+from bisect import bisect_left
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
@@ -20,8 +22,9 @@ import orjson
 from .candidate import (
     Candidate,
     CandidateSource,
-    candidate_dedupe_preference_key,
     candidate_source_priority,
+    decode_candidate_metadata_dict,
+    slot_dedupe_preference_key,
 )
 from .const import (
     DEFAULT_MAX_CANDIDATES_PER_INTENT,
@@ -73,6 +76,9 @@ _COMPACT_SCRIPT_QUERY_SPAN_MIN_LENGTH = 2
 _COMPACT_SCRIPT_QUERY_SPAN_MAX_LENGTH = 16
 _MAX_COMPOUND_QUERY_TOKENS = 4
 _SLOT_ANCHOR_PATTERN_LIMIT = 64
+# Per-intent anchor lookup consistently beat scanning in the 1,024+ pattern
+# buckets of the multilingual corpus; smaller buckets had mixed results.
+_MIN_INDEXED_ANCHOR_PATTERNS = 1024
 _SLOT_QUERY_WINDOW_LIMIT = 8
 _SLOT_ANCHOR_MARKER = "assist_canonicalizer_slot_marker"
 _OTHER_SLOT_ANCHOR_MARKER = "assist_canonicalizer_other_slot_marker"
@@ -474,12 +480,105 @@ class DynamicRegistryTemplate:
 
 
 @dataclass(frozen=True, slots=True)
+class _SlotAnchorIndex:
+    """Nominate templates by boundary hash; the window extractor verifies exact text."""
+
+    postings: array[int]
+    lengths: tuple[tuple[int, int], ...]
+
+    @classmethod
+    def build(cls, templates: Sequence[DynamicRegistryTemplate]) -> _SlotAnchorIndex:
+        """Pack boundary hash and template index together, reusing existing pattern text."""
+        entries: list[int] = []
+        lengths: set[tuple[int, int]] = set()
+        for index, template in enumerate(templates):
+            hashes: set[int] = set()
+            for patterns in template.slot_anchor_patterns.values():
+                for pattern in patterns:
+                    for prefix, suffix in (
+                        (pattern.prefix, pattern.suffix),
+                        (pattern.prefix_no_diacritics, pattern.suffix_no_diacritics),
+                    ):
+                        lengths.add((len(prefix), len(suffix)))
+                        hashes.add(hash((prefix, suffix)) & 0xFFFFFFFF)
+            entries.extend((boundary_hash << 32) | index for boundary_hash in hashes)
+        entries.sort()
+        return cls(array("Q", entries), tuple(sorted(lengths)))
+
+    def matching_templates(self, query: str, folded: str | None) -> set[int]:
+        """Check only compiled boundary lengths, leaving a nonempty span for the slot."""
+        matches: set[int] = set()
+        texts = (query, folded) if folded and folded != query else (query,)
+        for text in texts:
+            size = len(text)
+            for left, right in self.lengths:
+                if left + right >= size:
+                    continue
+                key = (hash((text[:left], text[size - right :])) & 0xFFFFFFFF) << 32
+                pos = bisect_left(self.postings, key)
+                end = bisect_left(self.postings, key + (1 << 32), pos)
+                for i in range(pos, end):
+                    matches.add(self.postings[i] & 0xFFFFFFFF)
+        return matches
+
+
+@dataclass(frozen=True, slots=True)
 class DynamicRegistryIntent:
     """Compiled registry templates for one intent."""
 
     source: CandidateSource
     intent_name: str
     templates: tuple[DynamicRegistryTemplate, ...]
+    anchor_index: _SlotAnchorIndex | None = field(
+        default=None, init=False, compare=False, repr=False
+    )
+
+    def __post_init__(self) -> None:
+        """Index large anchor sets, including custom grammar, irrespective of language."""
+        pattern_count = sum(
+            len(patterns)
+            for template in self.templates
+            for patterns in template.slot_anchor_patterns.values()
+        )
+        if pattern_count >= _MIN_INDEXED_ANCHOR_PATTERNS:
+            object.__setattr__(self, "anchor_index", _SlotAnchorIndex.build(self.templates))
+
+
+class _QueryExpansion(NamedTuple):
+    """Validated bindings retained during the existing ordered top-candidate selection."""
+
+    expansion: _CandidateExpansion
+    normalized_text: str
+    intent_name: str
+    source: CandidateSource
+    template: DynamicRegistryTemplate
+    slots: dict[str, object]
+    raw_slots: dict[str, object]
+    anchored: bool
+
+    def materialize(self, language: str) -> Candidate:
+        """Build a full candidate only after all per-template and per-intent selection."""
+        return _materialize_candidate(
+            self.expansion,
+            self.intent_name,
+            self.source,
+            language,
+            self.template.metadata,
+            self.slots,
+            self.raw_slots,
+            self.template.literal_token_variants,
+            self.normalized_text,
+            anchored=self.anchored,
+        )
+
+    def preference_key(self) -> tuple[int, int, int, int]:
+        """Compare the same slot mapping that would be read from the full candidate."""
+        if not self.slots and "slots" in self.template.metadata:
+            # Caller-supplied compiled templates may supply serialized slots directly.
+            return slot_dedupe_preference_key(
+                self.source, decode_candidate_metadata_dict(self.template.metadata, "slots")
+            )
+        return slot_dedupe_preference_key(self.source, self.slots)
 
 
 def build_candidates_from_intent_sources(
@@ -1023,7 +1122,7 @@ def _collect_query_registry_candidates(
     retrieval_stats: RegistryRetrievalStats | None,
 ) -> tuple[Candidate, ...]:
     """Collect and rank query-scoped candidates across all compiled intents."""
-    candidates: list[Candidate] = []
+    candidates: list[_QueryExpansion] = []
     relevant_cache: RegistryRelevanceCache = {}
     scoped_cache: dict[tuple[str, tuple[str, ...]], tuple[RegistrySlotValue, ...]] = {}
     for compiled_intent in compiled_intents:
@@ -1053,7 +1152,8 @@ def _collect_query_registry_candidates(
                 query_tokens,
             )
     return tuple(
-        _top_query_candidates(
+        selected.materialize(language)
+        for selected in _top_query_candidates(
             candidates,
             max_candidates,
             query_normalized,
@@ -1063,12 +1163,12 @@ def _collect_query_registry_candidates(
 
 
 def _merge_top_query_candidates(
-    candidates: list[Candidate],
-    additions: Sequence[Candidate],
+    candidates: list[_QueryExpansion],
+    additions: Sequence[_QueryExpansion],
     max_candidates: int,
     query_normalized: str,
     query_tokens: frozenset[str],
-) -> list[Candidate]:
+) -> list[_QueryExpansion]:
     """Append candidates and retain only the strongest bounded set."""
     candidates.extend(additions)
     if len(candidates) <= max_candidates:
@@ -1119,7 +1219,7 @@ def _candidate_uses_fuzzy_registry_value(
 
 
 def _query_candidate_relevance_key(
-    candidate: Candidate,
+    candidate: _QueryExpansion,
     query_normalized: str,
     query_tokens: frozenset[str],
 ) -> tuple[int, int, float, int]:
@@ -1127,9 +1227,9 @@ def _query_candidate_relevance_key(
     return _text_relevance_key(candidate.normalized_text, query_normalized, query_tokens)
 
 
-def _deduplicate_query_candidates(candidates: Iterable[Candidate]) -> list[Candidate]:
+def _deduplicate_query_candidates(candidates: Iterable[_QueryExpansion]) -> list[_QueryExpansion]:
     """Deduplicate query candidates by normalized text and intent."""
-    selected: dict[tuple[str, str], Candidate] = {}
+    selected: dict[tuple[str, str], _QueryExpansion] = {}
     order: list[tuple[str, str]] = []
     for candidate in candidates:
         key = (candidate.normalized_text, candidate.intent_name)
@@ -1137,17 +1237,17 @@ def _deduplicate_query_candidates(candidates: Iterable[Candidate]) -> list[Candi
         if existing is None:
             order.append(key)
             selected[key] = candidate
-        elif candidate_dedupe_preference_key(candidate) > candidate_dedupe_preference_key(existing):
+        elif candidate.preference_key() > existing.preference_key():
             selected[key] = candidate
     return [selected[key] for key in order]
 
 
 def _top_query_candidates(
-    candidates: Iterable[Candidate],
+    candidates: Iterable[_QueryExpansion],
     limit: int,
     query_normalized: str,
     query_tokens: frozenset[str],
-) -> list[Candidate]:
+) -> list[_QueryExpansion]:
     """Return the strongest query-scoped candidates up to limit."""
     deduplicated = _deduplicate_query_candidates(candidates)
     deduplicated.sort(
@@ -1251,7 +1351,37 @@ def _build_candidate(
     if static_slots_dict:
         slots = {**static_slots_dict, **slots}
         raw_slots = {**static_slots_dict, **raw_slots}
+    candidate = _materialize_candidate(
+        expansion,
+        intent_name,
+        source,
+        language,
+        base_metadata,
+        slots,
+        raw_slots,
+        literal_variants,
+        normalized_expanded_sentence,
+    )
+    return candidate if candidate.normalized_text else None
+
+
+def _materialize_candidate(
+    expansion: _CandidateExpansion,
+    intent_name: str,
+    source: CandidateSource,
+    language: str,
+    base_metadata: Mapping[str, str],
+    slots: Mapping[str, object],
+    raw_slots: Mapping[str, object],
+    literal_variants: tuple[frozenset[str], ...] | None,
+    normalized_expanded_sentence: str | None,
+    *,
+    anchored: bool = False,
+) -> Candidate:
+    """Serialize validated bindings and construct the public candidate."""
     metadata = dict(base_metadata)
+    if anchored:
+        metadata["registry_retrieval"] = "anchored"
     if slots:
         metadata["slots"] = orjson.dumps(slots).decode("utf-8")
         metadata["slots_raw"] = orjson.dumps(raw_slots).decode("utf-8")
@@ -1266,12 +1396,10 @@ def _build_candidate(
             normalized_expanded_sentence if normalized_expanded_sentence is not None else ""
         ),
     )
-    if not candidate.normalized_text:
-        # A candidate whose text normalizes to empty (e.g. pure punctuation)
-        # can never match a query, and the store deserializer rejects the
-        # whole persisted index when it encounters one, which silently
-        # forces a full rebuild on every restart.
-        return None
+    if anchored:
+        # Anchored candidates historically derive literal/wildcard evidence from
+        # their final metadata and text (the tagging replace reset both caches).
+        return candidate
     if literal_variants is not None:
         object.__setattr__(candidate, "_literal_variants", literal_variants)
     object.__setattr__(candidate, "_wildcard_infos", expansion.wildcard_infos)
@@ -1775,11 +1903,12 @@ def _expand_template_candidates(
     query_no_diac: str | None,
     *,
     limit: int,
-) -> tuple[Candidate, ...]:
+    anchored: bool,
+) -> tuple[_QueryExpansion, ...]:
     """Expand a single template into query-relevant candidates up to limit."""
     if limit <= 0:
         return ()
-    candidates: list[Candidate] = []
+    candidates: list[_QueryExpansion] = []
     seen: set[tuple[str, str]] = set()
 
     for preferred_values in _exact_slot_preferred_value_maps(
@@ -1797,12 +1926,11 @@ def _expand_template_candidates(
             template,
             intent_name,
             source,
-            language,
             preferred_values,
             query_normalized,
             query_tokens,
-            query_no_diac,
             limit=limit,
+            anchored=anchored,
         )
         if len(candidates) >= limit:
             return tuple(candidates)
@@ -1820,12 +1948,11 @@ def _expand_template_candidates(
         template,
         intent_name,
         source,
-        language,
         slot_values,
         query_normalized,
         query_tokens,
-        query_no_diac,
         limit=limit,
+        anchored=anchored,
     )
     return tuple(candidates)
 
@@ -1884,24 +2011,20 @@ def _build_slot_output_values(
 
 
 def _append_query_template_candidates(
-    candidates: list[Candidate],
+    candidates: list[_QueryExpansion],
     seen: set[tuple[str, str]],
     template: DynamicRegistryTemplate,
     intent_name: str,
     source: CandidateSource,
-    language: str,
     slot_values: Mapping[str, tuple[str, ...]],
     query_normalized: str,
     query_tokens: frozenset[str],
-    query_no_diac: str | None,
     *,
     limit: int,
+    anchored: bool,
 ) -> None:
     """Append query-expanded template candidates until the template limit is reached."""
     slot_output_values = _build_slot_output_values(template, slot_values)
-    static_slots_dict = dict(template.static_slots)
-
-    base_metadata = dict(template.metadata)
 
     for expansion, expanded_normalized in _query_candidate_expansions(
         template.sentence,
@@ -1914,29 +2037,34 @@ def _append_query_template_candidates(
         slot_output_values=slot_output_values,
     ):
         key = (expanded_normalized, intent_name)
-        if key in seen:
+        if key in seen or not expanded_normalized:
             continue
-        candidate = _build_candidate(
-            expansion,
-            intent_name,
-            source,
-            language,
-            base_metadata,
-            slot_output_values,
-            static_slots_dict,
-            literal_variants=template.literal_token_variants,
-            normalized_expanded_sentence=expanded_normalized,
-        )
-        if candidate is None:
+        mappings = _slots_from_bindings(expansion.slot_bindings, slot_output_values)
+        if mappings is None:
             continue
+        slots, raw_slots = mappings
+        if template.static_slots:
+            slots = {**template.static_slots, **slots}
+            raw_slots = {**template.static_slots, **raw_slots}
         seen.add(key)
-        candidates.append(candidate)
+        candidates.append(
+            _QueryExpansion(
+                expansion,
+                expanded_normalized,
+                intent_name,
+                source,
+                template,
+                slots,
+                raw_slots,
+                anchored,
+            )
+        )
         if len(candidates) >= limit:
             return
 
 
 def _has_exact_query_candidate(
-    candidates: Sequence[Candidate],
+    candidates: Sequence[_QueryExpansion],
     query_normalized: str,
     query_no_diac: str | None,
     language: str,
@@ -1945,7 +2073,10 @@ def _has_exact_query_candidate(
     for candidate in candidates:
         if candidate.normalized_text == query_normalized:
             return True
-        if query_no_diac and _cached_normalize_no_diac(candidate.text, language) == query_no_diac:
+        if (
+            query_no_diac
+            and _cached_normalize_no_diac(candidate.expansion.text, language) == query_no_diac
+        ):
             return True
     return False
 
@@ -2310,10 +2441,15 @@ def _query_candidates_from_compiled_intent(
     literal_only_wildcards_only: bool = False,
     query_numeric_tokens: Sequence[tuple[str, float, int]] | None = None,
     retrieval_stats: RegistryRetrievalStats | None = None,
-) -> tuple[Candidate, ...]:
+) -> tuple[_QueryExpansion, ...]:
     """Expand one compiled intent using query-relevant registry values."""
-    candidates: list[Candidate] = []
-    for template in compiled_intent.templates:
+    candidates: list[_QueryExpansion] = []
+    anchor_matches = (
+        compiled_intent.anchor_index.matching_templates(query_normalized, query_no_diac)
+        if compiled_intent.anchor_index is not None
+        else None
+    )
+    for index, template in enumerate(compiled_intent.templates):
         if not _compiled_template_enabled_for_query(
             template,
             include_literal_only_templates=include_literal_only_templates,
@@ -2327,7 +2463,7 @@ def _query_candidates_from_compiled_intent(
                 query_normalized,
                 query_no_diac,
             )
-            if template.slot_anchor_patterns
+            if template.slot_anchor_patterns and (anchor_matches is None or index in anchor_matches)
             else {}
         )
         if not _template_matches_query_literals(
@@ -2433,7 +2569,7 @@ def _query_candidates_from_template(
     query_numeric_tokens: Sequence[tuple[str, float, int]] | None,
     retrieval_stats: RegistryRetrievalStats | None,
     anchored_slot_windows: Mapping[str, tuple[SlotQueryWindow, ...]],
-) -> tuple[Candidate, ...]:
+) -> tuple[_QueryExpansion, ...]:
     """Resolve one template's slot values and expand its query candidates."""
     anchored_query_slots: set[str] = set()
     slot_values = _resolve_template_slot_values(
@@ -2454,7 +2590,7 @@ def _query_candidates_from_template(
     if slot_values is None:
         return ()
     template_limit = min(DEFAULT_MAX_CANDIDATES_PER_TEMPLATE, max_candidates)
-    template_candidates = _expand_template_candidates(
+    return _expand_template_candidates(
         template,
         compiled_intent.intent_name,
         compiled_intent.source,
@@ -2464,16 +2600,8 @@ def _query_candidates_from_template(
         query_tokens,
         query_no_diac,
         limit=template_limit,
+        anchored=bool(anchored_query_slots),
     )
-    if anchored_query_slots:
-        template_candidates = tuple(
-            replace(
-                candidate,
-                metadata={**candidate.metadata, "registry_retrieval": "anchored"},
-            )
-            for candidate in template_candidates
-        )
-    return template_candidates
 
 
 def _has_exact_literal_variant(
@@ -3210,6 +3338,8 @@ def _decode_candidate_expansion(
     tagged_text: str,
     bindings_by_tag: Mapping[str, _SlotBinding],
     tag_context: _ExpansionTagContext,
+    *,
+    has_wildcards: bool = True,
 ) -> _CandidateExpansion:
     """Strip this expansion's collision-free tags and return its bindings."""
     selected_by_tag: dict[str, tuple[int, int, _SlotBinding]] = {}
@@ -3230,10 +3360,12 @@ def _decode_candidate_expansion(
         selected_by_tag.values(),
         key=lambda selected: (selected[0], selected[1]),
     )
-    clean_text, wildcard_infos = _clean_wildcard_tokens(
-        text_without_bindings,
-        tag_context.wildcard_pattern,
-    )
+    if has_wildcards:
+        clean_text, wildcard_infos = _clean_wildcard_tokens(
+            text_without_bindings, tag_context.wildcard_pattern
+        )
+    else:
+        clean_text, wildcard_infos = _clean_expanded_text(text_without_bindings), []
     return _CandidateExpansion(
         text=clean_text,
         slot_bindings=tuple(selected[2] for selected in selected_bindings),
@@ -3344,7 +3476,9 @@ def _expand_candidate_template(
         _CandidateExpansion,
     ] = {}
     for tagged_text in tagged_expansions:
-        expansion = _decode_candidate_expansion(tagged_text, bindings_by_tag, tag_context)
+        expansion = _decode_candidate_expansion(
+            tagged_text, bindings_by_tag, tag_context, has_wildcards=bool(wildcard_slots)
+        )
         unique.setdefault(
             (expansion.text, expansion.slot_bindings, expansion.wildcard_infos),
             expansion,

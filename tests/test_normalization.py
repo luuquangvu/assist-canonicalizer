@@ -13,6 +13,20 @@ from custom_components.assist_canonicalizer.normalization import (
 )
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("  DIM   100  ", "dim 100"),
+        ("stand \uff11\uff10\uff10", "stand 100"),
+        ("stand \u22122,5°", "stand -2,5°"),
+        ("timer 12:30", "timer 12:30"),
+    ],
+)
+def test_normalize_numeric_text_with_and_without_punctuation(text: str, expected: str) -> None:
+    """Keep NFKC folding, whitespace and numeric punctuation across both paths."""
+    assert normalize_text(text) == expected
+
+
 def test_normalize_text_no_diacritics() -> None:
     """Test diacritics removal across different languages."""
     # Vietnamese

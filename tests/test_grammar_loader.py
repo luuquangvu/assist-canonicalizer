@@ -1904,6 +1904,50 @@ def test_query_registry_candidates_global_cap_keeps_later_exact_match() -> None:
     assert candidates[0].normalized_text == "turn tail light on"
 
 
+def test_dynamic_selection_materializes_only_ordered_winners() -> None:
+    """Keep the eager pipeline's order, duplicate target preference and anchored metadata."""
+    sources = {
+        "builtin": {
+            "intents": {
+                "A": {
+                    "data": [
+                        {"sentences": ["switch {name} (off|on|down|up)", "switch {name}"]},
+                        {
+                            "sentences": ["switch {area} fan"],
+                            "slots": {"domain": "fan", "name": "all"},
+                        },
+                    ]
+                },
+                "B": {"data": [{"sentences": ["switch {name}"]}]},
+            }
+        }
+    }
+    with patch.object(gl, "_materialize_candidate", wraps=gl._materialize_candidate) as build:
+        result = build_query_registry_candidates(
+            "en",
+            sources,
+            {"name": ("bathroom fan", "bathroom lamp"), "area": ("bathroom",)},
+            "switch bathroom fan",
+            max_candidates=4,
+            include_area_only_templates=False,
+        )
+    assert build.call_count == len(result)
+    assert [
+        (c.intent_name, c.text, c.parsed_slots, c.metadata.get("registry_retrieval"))
+        for c in result
+    ] == [
+        (
+            "A",
+            "switch bathroom fan",
+            {"domain": "fan", "name": "all", "area": "bathroom"},
+            "anchored",
+        ),
+        ("B", "switch bathroom fan", {"name": "bathroom fan"}, "anchored"),
+        ("A", "switch bathroom fan on", {"name": "bathroom fan"}, None),
+        ("A", "switch bathroom fan up", {"name": "bathroom fan"}, None),
+    ]
+
+
 def test_query_registry_candidates_prioritize_exact_base_list_values() -> None:
     """Prefer base-list numeric values that occur exactly in the query."""
     candidates = build_query_registry_candidates(
@@ -2453,6 +2497,55 @@ def test_query_registry_candidates_keep_required_anchor_whitespace() -> None:
     )
 
     assert candidates == ()
+
+
+@pytest.mark.parametrize("language", ["nl", "vi", "xx"])
+def test_anchor_index_preserves_scan_results_and_literal_fallback(
+    language: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nominations preserve folded boundaries, slot order and unanchored candidates."""
+    sources = {
+        "builtin": {
+            "intents": {
+                "Switch": {
+                    "data": [
+                        {
+                            "sentences": [
+                                "zét {name} aan",
+                                "zet {name}",
+                                "{name} uit",
+                                "doe {name} aan",
+                                "zet [alles] aan",
+                            ]
+                        }
+                    ]
+                }
+            }
+        }
+    }
+    scan = compile_dynamic_registry_intents(sources, language)
+    assert scan[0].anchor_index is None
+    monkeypatch.setattr(gl, "_MIN_INDEXED_ANCHOR_PATTERNS", 1)
+    compiled = compile_dynamic_registry_intents(sources, language)
+    assert compiled[0].anchor_index is not None
+    slots = {"name": ("lamp",)}
+    for query in ("zet lamp aan", "zét lamp aan", "lamp uit", "doe lamp", "zet aan"):
+        expected = build_query_registry_candidates(
+            language, sources, slots, query, compiled_intents=scan
+        )
+        indexed = build_query_registry_candidates(
+            language, sources, slots, query, compiled_intents=compiled
+        )
+        assert indexed == expected
+        if query == "zet aan":
+            assert any(c.text == "zet aan" for c in indexed)
+    assert any(
+        c.metadata.get("registry_retrieval") == "anchored"
+        for c in build_query_registry_candidates(
+            language, sources, slots, "zet lamp aan", compiled_intents=compiled
+        )
+    )
 
 
 def test_query_registry_candidates_require_whole_anchored_slot_window() -> None:
