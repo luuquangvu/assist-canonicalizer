@@ -8,7 +8,7 @@ import inspect
 import logging
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from enum import Enum
 from types import ModuleType
 from typing import Any, ClassVar, cast
@@ -30,6 +30,7 @@ from custom_components.assist_canonicalizer import (
 from custom_components.assist_canonicalizer import (
     runtime as runtime_module,
 )
+from custom_components.assist_canonicalizer.builtin_intents import IntentSource
 from custom_components.assist_canonicalizer.candidate import Candidate, CandidateSource
 from custom_components.assist_canonicalizer.const import (
     DEFAULT_MAX_CANDIDATES,
@@ -37,6 +38,8 @@ from custom_components.assist_canonicalizer.const import (
     DEFAULT_MAX_REGISTRY_VALUES_SCORED_PER_QUERY,
 )
 from custom_components.assist_canonicalizer.grammar_loader import (
+    DynamicRegistryIntent,
+    RegistrySlotIndex,
     build_candidates_from_intent_sources,
     build_registry_slot_index,
 )
@@ -2151,6 +2154,133 @@ async def test_async_clear_index_specific_language() -> None:
         await runtime.async_clear_index(_as_hass(hass), "en")
     assert "en" not in runtime.indexes
     assert "vi" in runtime.indexes
+
+
+def test_clear_index_releases_language_derived_caches() -> None:
+    """Release per-language caches together with the index."""
+    runtime = CanonicalizerRuntime()
+    for language in ("en", "vi"):
+        runtime.indexes[language] = build_index(language, [])
+        runtime.language_intent_sources[language] = {}
+        runtime._language_source_generations[language] = 1
+        runtime.dynamic_registry_intents[language] = ()
+        runtime._dynamic_intent_generations[language] = 1
+        runtime.registry_slot_indexes[language] = build_registry_slot_index({}, language)
+        runtime._registry_slot_index_generations[language] = 1
+    runtime.registry_slot_index = build_registry_slot_index({"name": ("kitchen",)}, "en")
+
+    runtime.clear_index("en")
+
+    assert "en" not in runtime.language_intent_sources
+    assert "en" not in runtime._language_source_generations
+    assert "en" not in runtime.dynamic_registry_intents
+    assert "en" not in runtime._dynamic_intent_generations
+    assert "en" not in runtime.registry_slot_indexes
+    assert "en" not in runtime._registry_slot_index_generations
+    assert "vi" in runtime.dynamic_registry_intents
+    assert runtime.registry_slot_index.record_count == 1
+
+    runtime.clear_index(None)
+
+    assert runtime.language_intent_sources == {}
+    assert runtime._language_source_generations == {}
+    assert runtime.dynamic_registry_intents == {}
+    assert runtime._dynamic_intent_generations == {}
+    assert runtime.registry_slot_indexes == {}
+    assert runtime._registry_slot_index_generations == {}
+    assert runtime.registry_slot_index.record_count == 0
+
+
+def test_intent_source_publication_rejects_work_started_before_language_clear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Do not republish intent sources after clear_index evicts the language."""
+    runtime = CanonicalizerRuntime()
+    marker: dict[str, IntentSource] = {"builtin": {"intents": {"HassTurnOn": {"sentences": []}}}}
+    clear_pending = True
+
+    def loader(
+        language: str,
+        *,
+        config_path: Callable[..., str] | None = None,
+    ) -> dict[str, IntentSource]:
+        """Clear the language during the first load to simulate stale work."""
+        nonlocal clear_pending
+        if clear_pending:
+            clear_pending = False
+            runtime.clear_index("en")
+        return marker
+
+    monkeypatch.setattr(runtime_module, "load_language_intent_sources", loader)
+
+    assert runtime._all_intent_sources("en") == marker
+    assert "en" not in runtime.language_intent_sources
+
+    assert runtime._all_intent_sources("en") == marker
+    assert runtime.language_intent_sources["en"] == marker
+
+
+def test_dynamic_intent_publication_rejects_work_started_before_language_clear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Do not republish compiled templates after clear_index evicts the language."""
+    runtime = CanonicalizerRuntime()
+    marker = (
+        DynamicRegistryIntent(
+            source=CandidateSource.GENERATED_SAMPLE,
+            intent_name="HassTurnOn",
+            templates=(),
+        ),
+    )
+
+    def loader(
+        language: str,
+        *,
+        config_path: Callable[..., str] | None = None,
+    ) -> dict[str, IntentSource]:
+        """Return empty sources for the compilation test."""
+        return {}
+
+    def compiler(
+        intent_sources: Mapping[str, Mapping[str, object]],
+        language: str | None = None,
+        *,
+        include_literal_only_templates: bool = True,
+        include_area_only_templates: bool = True,
+    ) -> tuple[DynamicRegistryIntent, ...]:
+        """Clear the language during compilation to simulate stale work."""
+        runtime.clear_index("en")
+        return marker
+
+    monkeypatch.setattr(runtime_module, "load_language_intent_sources", loader)
+    monkeypatch.setattr(runtime_module, "compile_dynamic_registry_intents", compiler)
+
+    assert runtime._dynamic_registry_intents_for_query("en") == marker
+    assert "en" not in runtime.dynamic_registry_intents
+
+
+def test_registry_slot_publication_rejects_work_started_before_language_clear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Do not republish a slot index after clear_index evicts the language."""
+    runtime = CanonicalizerRuntime()
+    marker = build_registry_slot_index({}, "en")
+
+    def builder(
+        registry_slot_values: Mapping[str, tuple[str, ...]],
+        language: str | None = None,
+    ) -> RegistrySlotIndex:
+        """Clear the language during the build to simulate stale work."""
+        runtime.clear_index("en")
+        return marker
+
+    monkeypatch.setattr(runtime_module, "build_registry_slot_index", builder)
+
+    values, index = runtime._registry_slot_snapshot_for_language("en")
+
+    assert index is marker
+    assert values == {}
+    assert "en" not in runtime.registry_slot_indexes
 
 
 def test_is_perfect_rank_result_false() -> None:

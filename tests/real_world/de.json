@@ -1269,6 +1269,17 @@
         "area": "badezimmer",
         "domain": "fan"
       }
+    },
+    {
+      "query": "setze den Lüftermodus im wohnzimmer auf auto",
+      "language": "de",
+      "expected_intent": "HassClimateSetFanMode",
+      "expected_canonical": "setze den Lüftermodus im wohnzimmer auf auto",
+      "category": "intent_coverage",
+      "expected_slots": {
+        "area": "wohnzimmer",
+        "fan_mode": "auto"
+      }
     }
   ],
   "registry_slots": {

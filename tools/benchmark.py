@@ -1130,9 +1130,13 @@ async def _wait_for_agent(session: aiohttp.ClientSession) -> None:
 async def _prepare_languages(
     session: aiohttp.ClientSession,
     languages: Sequence[str],
-) -> dict[str, Any]:
-    """Build each case language index before warmup and measurement."""
-    prepared: dict[str, Any] = {}
+) -> dict[str, object]:
+    """Build one index per measured language before warmup and measurement.
+
+    Callers keep prepared indexes resident for the active measurement phase, so
+    only languages needed by that phase belong here.
+    """
+    prepared: dict[str, object] = {}
     rebuild_timeout = aiohttp.ClientTimeout(total=INDEX_REBUILD_TIMEOUT_SECONDS)
     for language in sorted(set(languages)):
         response = await _call_service(
@@ -1147,6 +1151,21 @@ async def _prepare_languages(
             raise BenchmarkError(f"Index rebuild for {language} returned no response")
         prepared[language] = response.get("service_response")
     return prepared
+
+
+async def _release_language_indexes(
+    session: aiohttp.ClientSession,
+    language: str | None,
+) -> None:
+    """Release one language's cached data, or every language's when None."""
+    data: dict[str, str] = {} if language is None else {"language": language}
+    await _call_service(
+        session,
+        "assist_canonicalizer",
+        "clear_index",
+        data,
+        return_response=True,
+    )
 
 
 def _language_smoke_case(command: LanguageSmokeCommand) -> BenchmarkCase:
@@ -1292,12 +1311,23 @@ async def _execute_language_smoke(
     session: aiohttp.ClientSession,
     commands: Sequence[LanguageSmokeCommand],
     agent_id: str,
-) -> list[dict[str, Any]]:
-    """Execute every installed language twice through the production path."""
-    results = []
+) -> tuple[list[dict[str, Any]], dict[str, object]]:
+    """Execute every installed language twice through the production path.
+
+    Indexes and derived caches stay resident, so prepare and release one smoke
+    language at a time instead of warming every installed language up front.
+    """
+    results: list[dict[str, Any]] = []
+    prepared: dict[str, object] = {}
+    # Corpus indexes are no longer needed; release them before the smoke phase.
+    await _release_language_indexes(session, None)
     for command in commands:
-        results.append(await _execute_language_smoke_command(session, command, agent_id))
-    return results
+        prepared |= await _prepare_languages(session, (command.language,))
+        try:
+            results.append(await _execute_language_smoke_command(session, command, agent_id))
+        finally:
+            await _release_language_indexes(session, command.language)
+    return results, prepared
 
 
 def _language_smoke_observation_succeeded(
@@ -3376,10 +3406,7 @@ async def _run_live_benchmark_session(
     await _wait_for_agent(session)
     prepared_languages = await _prepare_languages(
         session,
-        tuple(
-            {case.language for case in inputs.cases}
-            | {command.language for command in inputs.language_smoke_commands}
-        ),
+        tuple({case.language for case in inputs.cases}),
     )
     case_results, suite_failures = await _execute_suite(
         session,
@@ -3388,11 +3415,13 @@ async def _run_live_benchmark_session(
         args.iterations,
         args.warmup,
     )
-    language_smoke = await _execute_language_smoke(
+    language_smoke, smoke_prepared_languages = await _execute_language_smoke(
         session,
         inputs.language_smoke_commands,
         agent_id,
     )
+    for language, response in smoke_prepared_languages.items():
+        prepared_languages.setdefault(language, response)
     return _LiveBenchmarkResults(
         fixture_state=fixture_state,
         prepared_languages=prepared_languages,

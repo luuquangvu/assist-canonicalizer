@@ -1245,6 +1245,17 @@
         "area": "phòng khách",
         "domain": "light"
       }
+    },
+    {
+      "query": "đặt tốc độ quạt trong phòng tắm lên 100 phần trăm",
+      "language": "vi",
+      "expected_intent": "HassFanSetSpeed",
+      "expected_canonical": "đặt tốc độ quạt trong phòng tắm lên 100 phần trăm",
+      "category": "intent_coverage",
+      "expected_slots": {
+        "area": "phòng tắm",
+        "percentage": "100.0"
+      }
     }
   ],
   "registry_slots": {

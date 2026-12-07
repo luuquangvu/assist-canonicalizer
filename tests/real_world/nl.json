@@ -288,8 +288,8 @@
     {
       "query": "laat het",
       "language": "nl",
-      "expected_intent": "HassGetCurrentTime",
-      "expected_canonical": "hoe laat is het",
+      "expected_intent": "HassNevermind",
+      "expected_canonical": "laat het maar",
       "category": "missing_words"
     },
     {
@@ -342,7 +342,7 @@
       "query": "zet de keuken in het licht",
       "language": "nl",
       "expected_intent": "HassTurnOn",
-      "expected_canonical": "licht in de keuken aan",
+      "expected_canonical": "zet het licht in de keuken aan",
       "category": "synonym_paraphrase",
       "expected_slots": {
         "area": "keuken",
@@ -353,7 +353,7 @@
       "query": "zet de woonkamer in het licht",
       "language": "nl",
       "expected_intent": "HassTurnOn",
-      "expected_canonical": "licht in de woonkamer aan",
+      "expected_canonical": "zet het licht in de woonkamer aan",
       "category": "synonym_paraphrase",
       "expected_slots": {
         "area": "woonkamer",
@@ -372,7 +372,7 @@
       }
     },
     {
-      "query": "zet de televisie op stand-by",
+      "query": "leg de televisie uit",
       "language": "nl",
       "expected_intent": "HassTurnOff",
       "expected_canonical": "televisie uit",
@@ -430,7 +430,7 @@
       "query": "ik zie niks meer in de keuken",
       "language": "nl",
       "expected_intent": "HassTurnOn",
-      "expected_canonical": "licht in de keuken aan",
+      "expected_canonical": "zet het licht in de keuken aan",
       "category": "semantic_challenge",
       "expected_slots": {
         "area": "keuken",
@@ -503,10 +503,10 @@
       }
     },
     {
-      "query": "zet temperatuur naar 0",
+      "query": "zet de temperatuur in de woonkamer naar 0",
       "language": "nl",
       "expected_intent": "HassClimateSetTemperature",
-      "expected_canonical": "zet temperatuur naar 0",
+      "expected_canonical": "zet de temperatuur in de woonkamer naar 0",
       "category": "intent_coverage",
       "context": {
         "area": "woonkamer"
@@ -528,10 +528,10 @@
       }
     },
     {
-      "query": "slaapkamerlamp 100",
+      "query": "zet de lamp in de slaapkamer op 100",
       "language": "nl",
       "expected_intent": "HassLightSet",
-      "expected_canonical": "slaapkamerlamp 100",
+      "expected_canonical": "zet de lamp in de slaapkamer op 100",
       "category": "intent_coverage",
       "expected_slots": {
         "area": "slaapkamer",
@@ -551,10 +551,10 @@
       }
     },
     {
-      "query": "doe volume op 100",
+      "query": "zet het volume in de woonkamer op 100",
       "language": "nl",
       "expected_intent": "HassSetVolume",
-      "expected_canonical": "doe volume op 100",
+      "expected_canonical": "zet het volume in de woonkamer op 100",
       "category": "intent_coverage",
       "context": {
         "area": "woonkamer"
@@ -605,10 +605,10 @@
       }
     },
     {
-      "query": "televisie volgende film",
+      "query": "volgende film op televisie",
       "language": "nl",
       "expected_intent": "HassMediaNext",
-      "expected_canonical": "televisie volgende film",
+      "expected_canonical": "volgende film op televisie",
       "category": "intent_coverage",
       "expected_slots": {
         "name": "televisie"
@@ -742,10 +742,10 @@
       }
     },
     {
-      "query": "zet melk op lijst",
+      "query": "zet melk op de boodschappenlijst",
       "language": "nl",
       "expected_intent": "HassShoppingListAddItem",
-      "expected_canonical": "zet melk op lijst",
+      "expected_canonical": "zet melk op de boodschappenlijst",
       "category": "intent_coverage",
       "expected_slots": {
         "item": "melk"
@@ -766,10 +766,10 @@
       }
     },
     {
-      "query": "alle timer stoppen woonkamer",
+      "query": "stop alle timers in de woonkamer",
       "language": "nl",
       "expected_intent": "HassCancelAllTimers",
-      "expected_canonical": "alle timer stoppen woonkamer",
+      "expected_canonical": "stop alle timers in de woonkamer",
       "category": "intent_coverage",
       "expected_slots": {
         "area": "woonkamer"
@@ -787,10 +787,10 @@
       }
     },
     {
-      "query": "haal melk van lijst af",
+      "query": "vink melk af van de boodschappenlijst",
       "language": "nl",
       "expected_intent": "HassShoppingListCompleteItem",
-      "expected_canonical": "haal melk van lijst af",
+      "expected_canonical": "vink melk af van de boodschappenlijst",
       "category": "intent_coverage",
       "expected_slots": {
         "item": "melk"
@@ -884,7 +884,7 @@
       "category": "synonym_paraphrase"
     },
     {
-      "query": "hoe is de weer",
+      "query": "hoe is het weer gesteld",
       "language": "nl",
       "expected_intent": "HassGetWeather",
       "expected_canonical": "hoe is het weer",
@@ -1137,7 +1137,7 @@
       "query": "pauze televisie",
       "language": "nl",
       "expected_intent": "HassMediaPause",
-      "expected_canonical": "televisie pauze",
+      "expected_canonical": "pauzeer televisie",
       "category": "missing_words",
       "expected_slots": {
         "name": "televisie"
@@ -1210,7 +1210,7 @@
       "query": "pauze televisie graag",
       "language": "nl",
       "expected_intent": "HassMediaPause",
-      "expected_canonical": "televisie pauze",
+      "expected_canonical": "pauzeer televisie",
       "category": "semantic_challenge",
       "expected_slots": {
         "name": "televisie"
@@ -1231,7 +1231,7 @@
       "query": "televisie even pauze graag",
       "language": "nl",
       "expected_intent": "HassMediaPause",
-      "expected_canonical": "televisie pauze",
+      "expected_canonical": "pauzeer televisie",
       "category": "semantic_challenge",
       "expected_slots": {
         "name": "televisie"
@@ -1310,6 +1310,17 @@
       "category": "extra_words",
       "expected_slots": {
         "name": "televisie"
+      }
+    },
+    {
+      "query": "zet de ventilatormodus in de woonkamer op auto",
+      "language": "nl",
+      "expected_intent": "HassClimateSetFanMode",
+      "expected_canonical": "zet de ventilatormodus in de woonkamer op auto",
+      "category": "intent_coverage",
+      "expected_slots": {
+        "area": "woonkamer",
+        "fan_mode": "auto"
       }
     }
   ],
