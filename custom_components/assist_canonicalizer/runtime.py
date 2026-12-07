@@ -50,6 +50,7 @@ from .grammar_loader import (
 from .indexer import CanonicalIndex, build_index
 from .normalization import char_ngrams_normalized, clear_normalization_caches, normalize_text
 from .ranking import (
+    Bm25QueryMaxima,
     CharNGramIndex,
     ConfidenceGateDecision,
     RankedCandidate,
@@ -723,12 +724,14 @@ class CanonicalizerRuntime:
         if self._closed:
             return ()
         language = normalize_language(language)
+        bm25_maxima: Bm25QueryMaxima = {}
         ranked = index.rank(
             query,
             max_candidates=max_candidates,
             slot_preferences=slot_preferences,
             intent_context=intent_context,
             min_confidence=min_confidence,
+            bm25_maxima=bm25_maxima,
         )
         self.update_diagnostics(dynamic_candidate_count=0)
         if _is_perfect_rank_result(ranked):
@@ -767,6 +770,7 @@ class CanonicalizerRuntime:
             slot_preferences,
             intent_context,
             min_confidence,
+            bm25_maxima,
         )
         query_tokens, query_tokens_no_diacritics = _confidence_query_tokens(query, language)
         return _merge_ranked_candidates(
@@ -1856,6 +1860,7 @@ def _rank_dynamic_candidates(
     slot_preferences: set[tuple[str, str]] | None,
     intent_context: Mapping[str, object] | None,
     min_confidence: float,
+    bm25_maxima: Bm25QueryMaxima,
 ) -> tuple[RankedCandidate, ...]:
     """Rank dynamic candidates via an exact-match shortcut or a char n-gram index."""
     exact_normalized_lookup = _dynamic_exact_normalized_lookup(query, dynamic_candidates)
@@ -1878,6 +1883,7 @@ def _rank_dynamic_candidates(
         dynamic_candidates,
         max_candidates=max_candidates,
         reference_bm25_index=index.bm25_index,
+        bm25_maxima=bm25_maxima,
         candidate_char_index=dynamic_char_index,
         exact_normalized_lookup=exact_normalized_lookup,
         positional_literal_tokens=index.positional_literal_tokens,

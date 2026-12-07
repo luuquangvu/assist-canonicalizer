@@ -1372,11 +1372,15 @@ class _Bm25Scoring:
         return 0.0 if self.dense_scores is None else self.dense_scores[index]
 
 
+type Bm25QueryMaxima = dict[tuple[BM25Index, tuple[str, ...]], float]
+
+
 def _prepare_bm25_scoring(
     candidates: Sequence[Candidate],
     query_tokens: tuple[str, ...],
     bm25_index: BM25Index | None,
     reference_bm25_index: BM25Index | None,
+    bm25_maxima: Bm25QueryMaxima | None = None,
 ) -> _Bm25Scoring:
     """Build query BM25 state for static or reference-index candidate ranking."""
     if reference_bm25_index is not None:
@@ -1388,10 +1392,15 @@ def _prepare_bm25_scoring(
                 candidates[max_index].normalized_tokens,
                 query_tokens,
             )
-            reference_max_raw = max(
-                reference_bm25_index.raw_scores_sparse(query_tokens).values(),
-                default=0.0,
+            reference_max_raw = (
+                bm25_maxima.get((reference_bm25_index, query_tokens))
+                if bm25_maxima is not None
+                else None
             )
+            if reference_max_raw is None:
+                reference_max_raw = max(
+                    reference_bm25_index.raw_scores_sparse(query_tokens).values(), default=0.0
+                )
             if reference_max_raw > max_raw_score > 0.0:
                 # Normalize against the stronger reference-corpus match so the
                 # best of a weak dynamic set cannot carry an unearned 1.0 into
@@ -1410,6 +1419,8 @@ def _prepare_bm25_scoring(
     )
     sparse_raw_scores = index.raw_scores_sparse(query_tokens) if query_tokens else {}
     max_raw_score = max(sparse_raw_scores.values(), default=0.0)
+    if bm25_maxima is not None:
+        bm25_maxima[index, query_tokens] = max_raw_score
     sparse_inv_max = 1.0 / max_raw_score if max_raw_score > 0.0 else 0.0
     return _Bm25Scoring(
         index=index,
@@ -3137,6 +3148,7 @@ def _prepare_rank_prefilter(
     slot_token_index: SlotTokenIndex | None,
     positional_literal_tokens: frozenset[str] | None,
     wildcard_inputs: _WildcardPrefilterInputs,
+    bm25_maxima: Bm25QueryMaxima | None = None,
 ) -> _RankPrefilterState:
     """Build lexical indexes and select candidates for full scoring."""
     bm25_scoring = _prepare_bm25_scoring(
@@ -3144,6 +3156,7 @@ def _prepare_rank_prefilter(
         query_state.token_sequence,
         bm25_index,
         reference_bm25_index,
+        bm25_maxima,
     )
     if candidate_char_index is None:
         candidate_char_index = CharNGramIndex.from_grams(
@@ -3278,6 +3291,7 @@ def rank_candidates(
     *,
     bm25_index: BM25Index | None = None,
     reference_bm25_index: BM25Index | None = None,
+    bm25_maxima: Bm25QueryMaxima | None = None,
     candidate_char_index: CharNGramIndex | None = None,
     positional_literal_tokens: frozenset[str] | None = None,
     rapidfuzz_prefilter_candidates: int = DEFAULT_RAPIDFUZZ_PREFILTER_CANDIDATES,
@@ -3359,6 +3373,7 @@ def rank_candidates(
             min_required_by_index=wildcard_min_required_by_index,
             variant_groups=wildcard_variant_groups,
         ),
+        bm25_maxima,
     )
     rehydrated_cache: dict[int, tuple[str, dict[str, str]]] = {}
     context = _build_rank_scoring_context(
@@ -3851,17 +3866,14 @@ def _query_has_explicit_target_request(
 ) -> bool:
     """Return whether the query carries target wording beyond the generic text."""
     target_tokens = other.surface_slot_tokens
-    # A shared noun in the rival's target phrase (e.g. "in Weather") need
-    # not occur twice when the query paraphrases the generic wording.
-    target_phrases = {
+    if target_phrases := {
         (
             normalize_text_no_diacritics_from_normalized(cue, language),
             normalize_text_no_diacritics_from_normalized(target, language),
         )
         for cue, target in pairwise(other.normalized_tokens)
         if cue not in candidate.normalized_tokens_set and target in target_tokens
-    }
-    if target_phrases:
+    }:
         folded_query = (
             normalize_text_no_diacritics_from_normalized(token, language) for token in query_tokens
         )

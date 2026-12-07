@@ -15,6 +15,7 @@ from .const import (
 _NON_WORD_RE = re.compile(r"[^\w\s]", re.UNICODE)
 _WHITESPACE_RE = re.compile(r"\s+")
 _HAS_DIGIT_RE = re.compile(r"\d")
+_PLAIN_NUMERIC_TEXT_RE = re.compile(r"[a-z0-9 ]+")
 _NUMERIC_UNICODE_MINUS_RE = re.compile(
     r"(?<!\w)[\u2010\u2011\u2012\u2013\u2212\ufe63\uff0d](?=(?:\d|[.,]\d))"
 )
@@ -201,6 +202,8 @@ def normalize_text(text: str) -> str:
     """
     normalized = fold_case(unicodedata.normalize("NFKC", text))
     if _HAS_DIGIT_RE.search(normalized) is not None:
+        if _PLAIN_NUMERIC_TEXT_RE.fullmatch(normalized):
+            return " ".join(normalized.split())
         normalized = _NUMERIC_UNICODE_MINUS_RE.sub("-", normalized)
         with_placeholders = _PLACEHOLDER_MANAGER.apply(normalized)
         without_punctuation = _strip_non_word_characters(with_placeholders)

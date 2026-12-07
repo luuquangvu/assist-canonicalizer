@@ -19,6 +19,7 @@ from .normalization import (
     normalize_text_no_diacritics_from_normalized,
 )
 from .ranking import (
+    Bm25QueryMaxima,
     CharNGramIndex,
     RankedCandidate,
     SlotTokenIndex,
@@ -179,6 +180,7 @@ class CanonicalIndex:
         slot_preferences: set[tuple[str, str]] | None = None,
         intent_context: Mapping[str, object] | None = None,
         min_confidence: float = DEFAULT_MIN_CONFIDENCE,
+        bm25_maxima: Bm25QueryMaxima | None = None,
     ) -> tuple[RankedCandidate, ...]:
         """Rank indexed candidates for a query.
 
@@ -190,6 +192,7 @@ class CanonicalIndex:
             self.candidates,
             max_candidates=max_candidates,
             bm25_index=self._bm25_index,
+            bm25_maxima=bm25_maxima,
             candidate_char_index=self._candidate_char_index,
             positional_literal_tokens=self._positional_literal_tokens,
             exact_normalized_lookup=self._exact_normalized_lookup,
