@@ -2983,7 +2983,7 @@ def _neutralized_context_keys(
 def _score_top_candidates(
     candidates: Sequence[Candidate],
     top_indices: Sequence[int],
-    candidate_char_index: CharNGramIndex,
+    gram_counts: Sequence[int],
     char_intersections: Sequence[int] | None,
     char_scores: Sequence[float] | None,
     query_grams: frozenset[str],
@@ -2998,7 +2998,7 @@ def _score_top_candidates(
         char_score = (
             _char_ngram_score_from_intersection(
                 len(query_grams),
-                candidate_char_index.gram_counts[idx],
+                gram_counts[idx],
                 char_intersections[idx],
             )
             if char_intersections is not None
@@ -3098,7 +3098,7 @@ class _RankPrefilterState(NamedTuple):
     """Candidate-selection state passed into final scoring."""
 
     bm25_scoring: _Bm25Scoring
-    char_index: CharNGramIndex
+    gram_counts: Sequence[int]
     top_indices: list[int]
     char_intersections: Sequence[int] | None
     char_scores: Sequence[float] | None
@@ -3158,22 +3158,36 @@ def _prepare_rank_prefilter(
         reference_bm25_index,
         bm25_maxima,
     )
-    if candidate_char_index is None:
-        candidate_char_index = CharNGramIndex.from_grams(
-            tuple(char_ngrams_normalized(candidate.normalized_text) for candidate in candidates)
-        )
     prefilter_limit = _rank_prefilter_limit(
         len(candidates),
         max_candidates,
         rapidfuzz_prefilter_candidates,
     )
-    top_indices, prefilter_keys, char_intersections, char_scores = _prefilter_top_indices(
-        candidates,
-        candidate_char_index,
-        query_state.grams,
-        bm25_scoring,
-        prefilter_limit,
-    )
+    if candidate_char_index is None and reference_bm25_index is not None:
+        # Query-scoped candidates: there is only one query to run against these grams.
+        query_grams = query_state.grams
+        direct_scores: list[float] = []
+        for candidate in candidates:
+            grams = char_ngrams_normalized(candidate.normalized_text)
+            direct_scores.append(
+                _char_ngram_score_from_intersection(
+                    len(query_grams), len(grams), len(query_grams & grams)
+                )
+            )
+        char_scores: Sequence[float] | None = direct_scores
+        prefilter_keys = bm25_scoring.prefilter_keys(char_scores)
+        top_indices = _top_prefilter_indices(prefilter_keys, prefilter_limit)
+        char_intersections = None
+        gram_counts: Sequence[int] = ()
+    else:
+        if candidate_char_index is None:
+            candidate_char_index = CharNGramIndex.from_grams(
+                tuple(char_ngrams_normalized(candidate.normalized_text) for candidate in candidates)
+            )
+        top_indices, prefilter_keys, char_intersections, char_scores = _prefilter_top_indices(
+            candidates, candidate_char_index, query_state.grams, bm25_scoring, prefilter_limit
+        )
+        gram_counts = candidate_char_index.gram_counts
     if candidate_slot_tokens is not None and slot_token_index is not None:
         top_indices.extend(
             _top_additional_slot_indices(
@@ -3205,7 +3219,7 @@ def _prepare_rank_prefilter(
     )
     return _RankPrefilterState(
         bm25_scoring=bm25_scoring,
-        char_index=candidate_char_index,
+        gram_counts=gram_counts,
         top_indices=top_indices,
         char_intersections=char_intersections,
         char_scores=char_scores,
@@ -3295,8 +3309,8 @@ def rank_candidates(
     candidate_char_index: CharNGramIndex | None = None,
     positional_literal_tokens: frozenset[str] | None = None,
     rapidfuzz_prefilter_candidates: int = DEFAULT_RAPIDFUZZ_PREFILTER_CANDIDATES,
-    exact_normalized_lookup: dict[str, list[Candidate]] | None = None,
-    exact_no_diacritics_lookup: dict[str, list[Candidate]] | None = None,
+    exact_normalized_lookup: Mapping[str, Sequence[Candidate]] | None = None,
+    exact_no_diacritics_lookup: Mapping[str, Sequence[Candidate]] | None = None,
     language: str | None = None,
     wildcard_always_passes: frozenset[int] | None = None,
     wildcard_variant_analyses: dict[int, tuple[WildcardVariantAnalysis, ...]] | None = None,
@@ -3391,7 +3405,7 @@ def rank_candidates(
     ranked_tuples = _score_top_candidates(
         candidates,
         prefilter_state.top_indices,
-        prefilter_state.char_index,
+        prefilter_state.gram_counts,
         prefilter_state.char_intersections,
         prefilter_state.char_scores,
         query_state.grams,

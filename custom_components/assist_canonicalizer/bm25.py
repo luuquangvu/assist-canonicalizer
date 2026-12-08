@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from array import array
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from math import log
@@ -29,6 +30,24 @@ class BM25DocumentLike(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class _PackedPostings:
+    """Lossless storage for long posting lists, in original document order."""
+
+    indices: array[int]
+    contributions: array[float]
+
+
+type _Postings = tuple[tuple[int, float], ...] | _PackedPostings
+
+
+def _posting_pairs(postings: _Postings) -> Iterable[tuple[int, float]]:
+    """Iterate compact or ordinary postings with the same scalar types."""
+    if isinstance(postings, _PackedPostings):
+        return zip(postings.indices, postings.contributions, strict=True)
+    return postings
+
+
 @lru_cache(maxsize=8192)
 def _analyze_tokens(tokens: tuple[str, ...]) -> tuple[Counter[str], int]:
     """Compute term frequencies and length for a tokenized document."""
@@ -52,30 +71,18 @@ class BM25Index:
             raise ValueError("k1 must be positive")
         if not 0 <= b <= 1:
             raise ValueError("b must be between 0 and 1")
-        self._documents = tuple(documents)
+        documents = tuple(documents)
+        self._size = len(documents)
         self._k1 = k1
-        self._k1_plus_1 = k1 + 1
         self._b = b
-        self._one_minus_b = 1.0 - b
-        self._term_frequencies = tuple(Counter(document.tokens) for document in self._documents)
-        self._document_lengths = tuple(len(document.tokens) for document in self._documents)
-        token_count = sum(self._document_lengths)
-        self._average_length = token_count / len(self._documents) if self._documents else 0.0
-        self._b_over_avg_len = self._b / self._average_length if self._average_length > 0 else 0.0
-        self._document_len_factors = tuple(
-            self._k1 * (self._one_minus_b + self._b_over_avg_len * length)
-            for length in self._document_lengths
-        )
-        document_frequencies = self._build_document_frequencies()
+        token_count = sum(len(document.tokens) for document in documents)
+        self._average_length = token_count / self._size if self._size else 0.0
+        document_frequencies = self._build_document_frequencies(documents)
         self._inverse_document_frequencies = self._build_inverse_document_frequencies(
             document_frequencies
         )
-        self._idf_k1_plus_1 = {
-            token: idf * self._k1_plus_1
-            for token, idf in self._inverse_document_frequencies.items()
-        }
-        self._postings = self._build_postings()
-        n = len(self._documents)
+        self._postings = self._build_postings(documents)
+        n = self._size
         self._default_idf: float = log(1 + (n + 0.5) / 0.5) if n else 0.0
 
     @classmethod
@@ -99,7 +106,7 @@ class BM25Index:
     @property
     def size(self) -> int:
         """Return the number of indexed documents."""
-        return len(self._documents)
+        return self._size
 
     def score(self, query: str) -> tuple[float, ...]:
         """Return normalized BM25 scores for every indexed document."""
@@ -107,7 +114,7 @@ class BM25Index:
 
     def score_tokens(self, query_tokens: tuple[str, ...]) -> tuple[float, ...]:
         """Return normalized BM25 scores for pre-tokenized query tokens."""
-        doc_count = len(self._documents)
+        doc_count = self._size
         if not query_tokens or not doc_count:
             return (0.0,) * doc_count
         raw_scores = self._score_documents(query_tokens)
@@ -117,10 +124,11 @@ class BM25Index:
         inv_max = 1.0 / max_score
         return tuple(score * inv_max for score in raw_scores)
 
-    def _build_document_frequencies(self) -> dict[str, int]:
+    @staticmethod
+    def _build_document_frequencies(documents: Sequence[BM25Document]) -> dict[str, int]:
         """Build document frequency counts for indexed tokens."""
         frequencies: dict[str, int] = {}
-        for document in self._documents:
+        for document in documents:
             for token in set(document.tokens):
                 frequencies[token] = frequencies.get(token, 0) + 1
         return frequencies
@@ -129,26 +137,40 @@ class BM25Index:
         self, document_frequencies: dict[str, int]
     ) -> dict[str, float]:
         """Build BM25 inverse document frequency values by token."""
-        document_count = len(self._documents)
+        document_count = self._size
         return {
             token: log(1 + (document_count - document_frequency + 0.5) / (document_frequency + 0.5))
             for token, document_frequency in document_frequencies.items()
         }
 
-    def _build_postings(self) -> dict[str, tuple[tuple[int, float], ...]]:
+    def _build_postings(self, documents: Sequence[BM25Document]) -> dict[str, _Postings]:
         """Build posting lists with precomputed per-document score contributions."""
         postings = defaultdict(list)
-        for document_index, term_frequencies in enumerate(self._term_frequencies):
-            len_factor = self._document_len_factors[document_index]
-            idf_k1p1 = self._idf_k1_plus_1
-            for token, frequency in term_frequencies.items():
-                idf_mult = idf_k1p1.get(token)
-                if idf_mult is None:
-                    continue
+        one_minus_b = 1.0 - self._b
+        b_over_avg = self._b / self._average_length if self._average_length > 0 else 0.0
+        idf_k1p1 = {
+            token: idf * (self._k1 + 1) for token, idf in self._inverse_document_frequencies.items()
+        }
+        for document_index, document in enumerate(documents):
+            len_factor = self._k1 * (one_minus_b + b_over_avg * len(document.tokens))
+            for token, frequency in Counter(document.tokens).items():
+                idf_mult = idf_k1p1[token]
                 denominator = frequency + len_factor
                 precomputed = (idf_mult * frequency) / denominator
                 postings[token].append((document_index, precomputed))
-        return {token: tuple(values) for token, values in postings.items()}
+        # Two array headers cost more than the savings on short lists. Keep
+        # rare terms as tuples and use binary64 (Python float) for common terms.
+        return {
+            token: (
+                _PackedPostings(
+                    array("Q", (index for index, _ in values)),
+                    array("d", (score for _, score in values)),
+                )
+                if len(values) >= 16
+                else tuple(values)
+            )
+            for token, values in postings.items()
+        }
 
     @staticmethod
     def _validate_bm25_params(k1: float, b: float) -> None:
@@ -158,44 +180,11 @@ class BM25Index:
         if not 0 <= b <= 1:
             raise ValueError("b must be between 0 and 1")
 
-    def _build_temp_postings(
-        self,
-        documents: Sequence[str | BM25DocumentLike],
-        k1: float,
-        b: float,
-    ) -> tuple[list[Counter[str]], dict[str, list[tuple[int, float]]]]:
-        """Build temporary per-document counters and posting lists for a runtime document set."""
-        avg_len = self._average_length
-        one_minus_b = 1.0 - b
-        b_over_avg = b / avg_len
-
-        doc_token_counters: list[Counter[str]] = []
-        temp_postings: dict[str, list[tuple[int, float]]] = {}
-
-        for doc_idx, doc in enumerate(documents):
-            if isinstance(doc, str):
-                tokens, counter, length = _analyze_document(doc)
-            else:
-                tokens = getattr(doc, "normalized_tokens", None)
-                if tokens is None:
-                    tokens, counter, length = _analyze_document(doc.normalized_text)
-                else:
-                    counter, length = _analyze_tokens(tokens)
-
-            doc_token_counters.append(counter)
-            len_factor = k1 * (one_minus_b + b_over_avg * length)
-            for token, frequency in counter.items():
-                temp_postings.setdefault(token, []).append(
-                    (doc_idx, frequency / (frequency + len_factor))
-                )
-
-        return doc_token_counters, temp_postings
-
     def _score_documents(self, query_tokens: tuple[str, ...]) -> list[float]:
         """Return unnormalized BM25 scores using precomputed posting contributions."""
         if self._average_length == 0:
-            return [0.0] * len(self._documents)
-        raw_scores = [0.0] * len(self._documents)
+            return [0.0] * self._size
+        raw_scores = [0.0] * self._size
         seen_tokens: set[str] = set()
         for token in query_tokens:
             if token in seen_tokens:
@@ -204,7 +193,7 @@ class BM25Index:
             postings = self._postings.get(token)
             if postings is None:
                 continue
-            for document_index, precomputed_score in postings:
+            for document_index, precomputed_score in _posting_pairs(postings):
                 raw_scores[document_index] += precomputed_score
         return raw_scores
 
@@ -221,7 +210,7 @@ class BM25Index:
             postings = self._postings.get(token)
             if postings is None:
                 continue
-            for document_index, precomputed_score in postings:
+            for document_index, precomputed_score in _posting_pairs(postings):
                 raw_scores[document_index] = raw_scores.get(document_index, 0.0) + precomputed_score
         return raw_scores
 
@@ -256,22 +245,35 @@ class BM25Index:
         if self._average_length == 0:
             return tuple(0.0 for _ in documents)
 
-        _, temp_postings = self._build_temp_postings(documents, use_k1, use_b)
-
         use_k1_plus_1 = use_k1 + 1
-        raw_scores = [0.0] * len(documents)
-        seen_tokens: set[str] = set()
-        for token in query_tokens:
-            if token in seen_tokens:
-                continue
-            seen_tokens.add(token)
-            postings = temp_postings.get(token)
-            if postings is None:
-                continue
-            idf = self._inverse_document_frequencies.get(token, self._default_idf)
-            idf_k1_plus_1 = idf * use_k1_plus_1
-            for doc_idx, precomputed in postings:
-                raw_scores[doc_idx] += idf_k1_plus_1 * precomputed
+        weights = {
+            token: self._inverse_document_frequencies.get(token, self._default_idf) * use_k1_plus_1
+            for token in dict.fromkeys(query_tokens)
+        }
+        # For long free text, walk the short documents instead of probing every
+        # query token per candidate. Accumulate in query order in both cases.
+        token_order = {token: i for i, token in enumerate(weights)} if len(weights) > 32 else {}
+        one_minus_b = 1.0 - use_b
+        b_over_avg = use_b / self._average_length
+        raw_scores: list[float] = []
+        for doc in documents:
+            if isinstance(doc, str):
+                _, counter, length = _analyze_document(doc)
+            elif (tokens := getattr(doc, "normalized_tokens", None)) is not None:
+                counter, length = _analyze_tokens(tokens)
+            else:
+                _, counter, length = _analyze_document(doc.normalized_text)
+            len_factor = use_k1 * (one_minus_b + b_over_avg * length)
+            score = 0.0
+            matching = (
+                sorted(counter.keys() & token_order.keys(), key=token_order.__getitem__)
+                if token_order and len(counter) < len(weights)
+                else weights
+            )
+            for token in matching:
+                if frequency := counter.get(token):
+                    score += weights[token] * (frequency / (frequency + len_factor))
+            raw_scores.append(score)
 
         max_score = max(raw_scores, default=0.0)
         if max_score <= 0:

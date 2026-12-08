@@ -482,10 +482,20 @@ def test_slot_lists_use_hassil_whole_list_override_precedence() -> None:
     }
     data_item = {"lists": {"level": {"values": [{"in": "high", "out": 100}]}}}
 
-    assert gl._slot_values(source_config, intent_config, data_item)["level"] == ("high",)
-    assert gl._slot_output_value_maps(source_config, intent_config, data_item)["level"] == {
-        "high": 100
+    values, maps = gl._slot_list_data(source_config, intent_config, data_item)
+    assert values["level"] == ("high",)
+    assert maps["level"] == {"high": 100}
+
+
+def test_compiled_lists_keep_duplicate_inputs_and_equal_range_endpoint_outputs() -> None:
+    """Input order and output override rules are independent of one another."""
+    lists = {
+        "level": {"values": [{"in": "low", "out": 1}, {"in": "low", "out": 2}]},
+        "limit": {"range": {"from": 1, "to": 1.0, "multiplier": -2}},
     }
+    values, maps = gl._slot_list_data({"lists": lists}, {}, {})
+    assert values == {"level": ("low", "low"), "limit": ("1",)}
+    assert maps == {"level": {"low": 2}, "limit": {"1": -2, "1.0": -2}}
 
 
 def test_build_candidates_records_context_slots() -> None:
@@ -583,6 +593,39 @@ def test_template_literal_variants_cap_preserves_later_alternative_branches() ->
 
     assert frozenset({"first"}) in variants
     assert frozenset({"second"}) in variants
+
+
+@pytest.mark.parametrize(
+    ("action", "query", "shared", "needs_folded_scan"),
+    [
+        ("bat", "bat", True, False),
+        ("bat", "bật", True, True),
+        ("bật", "bat", False, True),
+    ],
+)
+def test_compiled_literal_folding_preserves_one_sided_matches(
+    action: str, query: str, shared: bool, needs_folded_scan: bool
+) -> None:
+    """Folded matching is still needed when just the template or the query changes."""
+    sources = {
+        "builtin": {"intents": {"HassTurnOn": {"data": [{"sentences": [action + " {name}"]}]}}}
+    }
+    template = compile_dynamic_registry_intents(sources, "vi")[0].templates[0]
+    tokens = frozenset({query})
+    folded_query = gl.normalize_text_no_diacritics(query, "vi")
+    folded_tokens = frozenset(folded_query.split())
+    assert (template.literal_token_variants_no_diac is template.literal_token_variants) == shared
+    assert bool(template.folded_literals_for_query(tokens, folded_tokens)) == needs_folded_scan
+    assert gl._template_matches_query_literals(
+        "vi",
+        template,
+        query,
+        tokens,
+        folded_query,
+        folded_tokens,
+        {},
+        include_area_only_templates=True,
+    )
 
 
 def test_expand_sentence_template_deduplicates_cleaned_whitespace() -> None:

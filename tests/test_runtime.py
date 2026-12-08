@@ -45,6 +45,7 @@ from custom_components.assist_canonicalizer.grammar_loader import (
 )
 from custom_components.assist_canonicalizer.indexer import CanonicalIndex, build_index
 from custom_components.assist_canonicalizer.ranking import (
+    CharNGramIndex,
     ConfidenceGateDecision,
     RankedCandidate,
     ScoreBreakdown,
@@ -785,7 +786,7 @@ def test_rank_with_dynamic_candidates_keeps_dynamic_for_non_exact_static(
         build_counter,
     )
     monkeypatch.setattr(
-        runtime_module.CharNGramIndex,
+        CharNGramIndex,
         "from_grams",
         lambda *args, **kwargs: pytest.fail("dynamic exact matches should skip char index"),
     )

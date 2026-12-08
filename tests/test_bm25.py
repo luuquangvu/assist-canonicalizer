@@ -39,6 +39,20 @@ def test_bm25_index_size() -> None:
     assert index.size == 1
 
 
+def test_mixed_postings_and_long_queries_preserve_term_order() -> None:
+    """Common and rare terms retain their raw contributions across representations."""
+    texts = [*(["common filler"] * 24), "common rare common"]
+    index = BM25Index.from_texts(texts)
+    short = ("rare", "common", "rare", "filler")
+    long = (*short, *(f"absent-{i}" for i in range(40)))
+    raw = index.raw_scores(short)
+    assert index.raw_scores_sparse(long) == dict(enumerate(raw))
+    assert index.raw_scores(long) == raw
+    assert index.score_custom_documents_tokens(long, texts) == index.score_custom_documents_tokens(
+        short, texts
+    )
+
+
 def test_bm25_scoring_empty() -> None:
     """Verify scoring with empty queries or empty index documents."""
     index_empty = BM25Index([])

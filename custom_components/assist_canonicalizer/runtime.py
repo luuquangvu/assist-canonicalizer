@@ -48,10 +48,9 @@ from .grammar_loader import (
     compile_dynamic_registry_intents,
 )
 from .indexer import CanonicalIndex, build_index
-from .normalization import char_ngrams_normalized, clear_normalization_caches, normalize_text
+from .normalization import clear_normalization_caches, normalize_text
 from .ranking import (
     Bm25QueryMaxima,
-    CharNGramIndex,
     ConfidenceGateDecision,
     RankedCandidate,
     _confidence_query_tokens,
@@ -1862,29 +1861,18 @@ def _rank_dynamic_candidates(
     min_confidence: float,
     bm25_maxima: Bm25QueryMaxima,
 ) -> tuple[RankedCandidate, ...]:
-    """Rank dynamic candidates via an exact-match shortcut or a char n-gram index."""
+    """Rank query-scoped candidates with an exact shortcut for a unique match."""
     exact_normalized_lookup = _dynamic_exact_normalized_lookup(query, dynamic_candidates)
     if exact_normalized_lookup is not None:
         matches = next(iter(exact_normalized_lookup.values()))
         if len(matches) > 1:
             exact_normalized_lookup = None
-    dynamic_char_index = (
-        None
-        if exact_normalized_lookup is not None
-        else CharNGramIndex.from_grams(
-            tuple(
-                char_ngrams_normalized(candidate.normalized_text)
-                for candidate in dynamic_candidates
-            )
-        )
-    )
     return rank_candidates(
         query,
         dynamic_candidates,
         max_candidates=max_candidates,
         reference_bm25_index=index.bm25_index,
         bm25_maxima=bm25_maxima,
-        candidate_char_index=dynamic_char_index,
         exact_normalized_lookup=exact_normalized_lookup,
         positional_literal_tokens=index.positional_literal_tokens,
         language=language,
