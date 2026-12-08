@@ -194,11 +194,11 @@ The managed-live benchmark runs every query twice against the same Home Assistan
 
 <!-- BENCHMARK_OVERALL_START -->
 
-> Benchmark dependency versions: `Python` 3.14.10, `homeassistant` 2026.12.0, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
+> Benchmark dependency versions: `Python` 3.14.10, `homeassistant` 2026.12.1, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
 
 | Mode           | Assist Canonicalizer | Direct HassIL | Uplift (%p) | Recovered | Regressions prevented | Mismatch | Fallback | P50 ms | P95 ms |
 | :------------- | -------------------: | ------------: | ----------: | --------: | --------------------: | -------: | -------: | -----: | -----: |
-| `managed_live` |            **93.2%** |         49.8% |       +43.4 |       268 |                     3 |     0.3% |     6.5% |   87.4 |  232.8 |
+| `managed_live` |            **93.2%** |         49.8% |       +43.4 |       268 |                     3 |     0.3% |     6.5% |   83.8 |  238.3 |
 
 <!-- BENCHMARK_OVERALL_END -->
 
@@ -212,11 +212,11 @@ The managed-live benchmark runs every query twice against the same Home Assistan
 
 | Language | Assist Canonicalizer | Direct HassIL | Uplift (%p) | Recovered | Regressions prevented | Mismatch | Fallback | P50 ms | P95 ms |
 | :------- | -------------------: | ------------: | ----------: | --------: | --------------------: | -------: | -------: | -----: | -----: |
-| EN       |            **95.9%** |         49.6% |       +46.3 |        56 |                     0 |     0.0% |     4.1% |   57.8 |  209.4 |
-| DE       |            **91.1%** |         48.8% |       +42.3 |        52 |                     1 |     0.8% |     8.1% |  112.9 |  220.0 |
-| FR       |            **92.4%** |         49.6% |       +42.9 |        51 |                     1 |     0.0% |     7.6% |   98.5 |  266.8 |
-| NL       |            **90.2%** |         50.0% |       +40.2 |        53 |                     1 |     0.8% |     9.1% |   94.4 |  353.8 |
-| VI       |            **96.7%** |         51.2% |       +45.5 |        56 |                     0 |     0.0% |     3.3% |   51.8 |  167.9 |
+| EN       |            **95.9%** |         49.6% |       +46.3 |        56 |                     0 |     0.0% |     4.1% |   56.8 |  212.2 |
+| DE       |            **91.1%** |         48.8% |       +42.3 |        52 |                     1 |     0.8% |     8.1% |  110.5 |  213.5 |
+| FR       |            **92.4%** |         49.6% |       +42.9 |        51 |                     1 |     0.0% |     7.6% |   95.5 |  269.4 |
+| NL       |            **90.2%** |         50.0% |       +40.2 |        53 |                     1 |     0.8% |     9.1% |   86.1 |  307.1 |
+| VI       |            **96.7%** |         51.2% |       +45.5 |        56 |                     0 |     0.0% |     3.3% |   51.1 |  175.5 |
 
 <!-- BENCHMARK_LANGS_END -->
 

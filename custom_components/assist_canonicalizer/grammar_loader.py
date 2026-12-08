@@ -478,6 +478,17 @@ class DynamicRegistryTemplate:
     )
     slot_anchor_patterns: Mapping[str, tuple[SlotAnchorPattern, ...]] = field(default_factory=dict)
 
+    def folded_literals_for_query(
+        self, query_tokens: frozenset[str], folded_query_tokens: frozenset[str] | None
+    ) -> tuple[frozenset[str], ...]:
+        """Skip the second literal scan only when both sides match the first scan."""
+        if (
+            self.literal_token_variants_no_diac is self.literal_token_variants
+            and folded_query_tokens == query_tokens
+        ):
+            return ()
+        return self.literal_token_variants_no_diac
+
 
 @dataclass(frozen=True, slots=True)
 class _SlotAnchorIndex:
@@ -881,10 +892,15 @@ def _compile_template_from_sentence(
         include_area_only_templates=include_area_only_templates,
     ):
         return None
-    no_diac_variants = tuple(
-        frozenset(_cached_normalize_no_diac(token, state.language) for token in tokens)
-        for tokens in variants
-    )
+    no_diac_variants = variants
+    if any(
+        _cached_normalize_no_diac(token, state.language) != token
+        for token in frozenset[str]().union(*variants)
+    ):
+        no_diac_variants = tuple(
+            frozenset(_cached_normalize_no_diac(token, state.language) for token in tokens)
+            for tokens in variants
+        )
     sentence_wildcards = slot_structure.sentence_slots & state.wildcard_slots
     base_metadata = _template_base_metadata(
         state,
@@ -946,11 +962,12 @@ def _compile_templates_from_data_item(
     if not isinstance(sentences, list):
         return []
     expansion_rules = _expansion_rules(source_config, intent_config, data_item)
-    base_data_slot_values = _slot_values(source_config, intent_config, data_item)
+    base_data_slot_values, output_value_maps = _slot_list_data(
+        source_config, intent_config, data_item
+    )
     range_slots, range_step_multipliers = _compile_range_data(
         source_config, intent_config, data_item
     )
-    output_value_maps = _slot_output_value_maps(source_config, intent_config, data_item)
     wildcard_slots = _wildcard_slots(source_config, intent_config, data_item)
     static_slots = _static_slot_values(data_item)
     context_slots = _context_slot_names(data_item)
@@ -1071,7 +1088,9 @@ def build_query_registry_candidates(
         )
 
     query_no_diac = normalize_text_no_diacritics(query, language)
-    query_tokens_no_diac = frozenset(query_no_diac.split())
+    query_tokens_no_diac = (
+        query_tokens if query_no_diac == query_normalized else frozenset(query_no_diac.split())
+    )
     query_numeric_tokens = _query_numeric_tokens(query_normalized)
     selected = _collect_query_registry_candidates(
         language,
@@ -1421,14 +1440,15 @@ def _data_item_candidate_state(
     data_item: Mapping[str, object],
 ) -> _DataItemCandidateState:
     """Build data-item state shared by all of its sentence templates."""
+    base_slot_values, output_value_maps = _slot_list_data(source_config, intent_config, data_item)
     return _DataItemCandidateState(
         language=language,
         source_key=source_key,
         source=source,
         intent_name=intent_name,
         expansion_rules=_expansion_rules(source_config, intent_config, data_item),
-        base_slot_values=_slot_values(source_config, intent_config, data_item),
-        output_value_maps=_slot_output_value_maps(source_config, intent_config, data_item),
+        base_slot_values=base_slot_values,
+        output_value_maps=output_value_maps,
         wildcard_slots=_wildcard_slots(source_config, intent_config, data_item),
         context_slots=_context_slot_names(data_item),
         static_slots=_static_slot_values(data_item),
@@ -2147,7 +2167,7 @@ def _exact_slot_preferred_value_maps(
     query_tokens_no_diac = frozenset(query_no_diac.split()) if query_no_diac else None
     if not _literal_token_variants_fully_match_query(
         template.literal_token_variants,
-        template.literal_token_variants_no_diac,
+        template.folded_literals_for_query(query_tokens, query_tokens_no_diac),
         template.metadata.get("literal_text"),
         query_tokens,
         query_normalized,
@@ -2529,20 +2549,21 @@ def _template_matches_query_literals(
         and not template.entity_slots
         and _is_domain_scoped_location_template(template.sentence_slots, template.domains)
     )
+    folded_literals = template.folded_literals_for_query(query_tokens, query_tokens_no_diac)
     if (
         domain_area_rescue
         and not anchored_slot_windows
         and not _has_exact_literal_variant(
             template.literal_token_variants,
             query_tokens,
-            template.literal_token_variants_no_diac,
+            folded_literals,
             query_tokens_no_diac,
         )
     ):
         return False
     return bool(anchored_slot_windows) or _literal_token_variants_match_query(
         template.literal_token_variants,
-        template.literal_token_variants_no_diac,
+        folded_literals,
         query_tokens,
         literal_text=template.metadata.get("literal_text"),
         query_normalized=query_normalized,
@@ -4884,20 +4905,36 @@ def _compile_range_data(
     return ranges, step_mult
 
 
-def _slot_values(
+def _slot_list_data(
     source_config: Mapping[str, object],
     intent_config: Mapping[str, object],
     data_item: Mapping[str, object],
-) -> dict[str, tuple[str, ...]]:
-    """Return available slot input values for template expansion."""
+) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[str, object]]]:
+    """Expand effective lists once, preserving input order and last output per spelling."""
     values: dict[str, tuple[str, ...]] = {}
+    maps: dict[str, dict[str, object]] = {}
     for list_name, list_config in _effective_list_configs(
         source_config,
         intent_config,
         data_item,
     ).items():
-        if extracted := tuple(_values_from_list_config(list_config, list_name)):
-            values[list_name] = extracted
+        inputs: list[str] = []
+        outputs: dict[str, object] = {}
+        for spoken, output in _value_outputs_from_list_config(list_config, list_name):
+            inputs.append(spoken)
+            outputs[spoken] = output
+        if inputs:
+            if (
+                isinstance(list_config, Mapping)
+                and "range" in list_config
+                and "values" not in list_config
+            ):
+                # Equal endpoints may have distinct spellings but only the first is expanded.
+                low, high = _list_range_endpoints(list_config["range"])
+                if low == high:
+                    inputs = inputs[:1]
+            values[list_name] = tuple(inputs)
+            maps[list_name] = outputs
     slots = data_item.get("slots", {})
     if isinstance(slots, Mapping):
         for slot_name, slot_value in slots.items():
@@ -4907,28 +4944,7 @@ def _slot_values(
                 and (extracted := tuple(_string_values(slot_value)))
             ):
                 values[slot_name] = extracted
-    return values
-
-
-def _slot_output_value_maps(
-    source_config: Mapping[str, object],
-    intent_config: Mapping[str, object],
-    data_item: Mapping[str, object],
-) -> dict[str, dict[str, object]]:
-    """Return spoken-input to output-value maps for text slot lists.
-
-    When a list appears in multiple config layers, later layers replace the
-    whole list, matching HassIL's effective slot-list precedence.
-    """
-    maps: dict[str, dict[str, object]] = {}
-    for list_name, list_config in _effective_list_configs(
-        source_config,
-        intent_config,
-        data_item,
-    ).items():
-        if output_map := dict(_value_outputs_from_list_config(list_config, list_name)):
-            maps[list_name] = output_map
-    return maps
+    return values, maps
 
 
 def _static_slot_values(data_item: Mapping[str, object]) -> dict[str, str]:
@@ -4981,34 +4997,6 @@ def _range_endpoint_output(value: object, multiplier: float | None) -> object:
         return value
     parsed = parse_float(str(value))
     return value if parsed is None else to_output_value(parsed * multiplier)
-
-
-def _values_from_list_config(list_config: object, list_name: str | None = None) -> Iterable[str]:
-    """Yield spoken values from a HassIL list config."""
-    if isinstance(list_config, Mapping):
-        if "values" in list_config:
-            values = list_config.get("values", [])
-            if isinstance(values, list):
-                for value in values:
-                    for input_value, _ in _value_item_input_outputs(value):
-                        yield input_value
-            return
-
-        if "range" in list_config:
-            from_val, to_val = _list_range_endpoints(list_config.get("range"))
-            yield str(from_val)
-            if from_val != to_val:
-                yield str(to_val)
-            return
-
-        if list_config.get("wildcard"):
-            yield list_name or "wildcard"
-            return
-
-    if isinstance(list_config, list):
-        for value in list_config:
-            for input_value, _ in _value_item_input_outputs(value):
-                yield input_value
 
 
 def _value_outputs_from_list_config(

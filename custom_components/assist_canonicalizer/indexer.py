@@ -28,14 +28,27 @@ from .ranking import (
 )
 from .rehydration import WildcardVariantAnalysis, wildcard_variants_analysis
 
+type _ExactLookup = dict[str, tuple[Candidate] | list[Candidate]]
+
+
+def _append_exact(lookup: _ExactLookup, key: str, singleton: tuple[Candidate]) -> None:
+    """Share immutable singletons; promote each colliding key independently."""
+    bucket = lookup.setdefault(key, singleton)
+    if bucket is singleton:
+        return
+    if isinstance(bucket, list):
+        bucket.append(singleton[0])
+    else:
+        lookup[key] = [bucket[0], singleton[0]]
+
 
 @dataclass
 class _CanonicalIndexData:
     """Derived index structures computed from a candidate list."""
 
     positional_literal_tokens: frozenset[str]
-    exact_normalized_lookup: dict[str, list[Candidate]]
-    exact_no_diacritics_lookup: dict[str, list[Candidate]]
+    exact_normalized_lookup: _ExactLookup
+    exact_no_diacritics_lookup: _ExactLookup
     wildcard_always_passes: frozenset[int]
     wildcard_variant_analyses: dict[int, tuple[WildcardVariantAnalysis, ...]]
     wildcard_variant_groups: tuple[WildcardVariantGroup, ...]
@@ -52,8 +65,8 @@ def _build_index_state(candidates: tuple[Candidate, ...], language: str) -> _Can
     silently never match under language-specific overrides.
     """
     all_tokens: set[str] = set()
-    exact_normalized: dict[str, list[Candidate]] = {}
-    exact_no_diacritics: dict[str, list[Candidate]] = {}
+    exact_normalized: _ExactLookup = {}
+    exact_no_diacritics: _ExactLookup = {}
     wildcard_always_passes: list[int] = []
     wildcard_variant_analyses: dict[int, tuple[WildcardVariantAnalysis, ...]] = {}
     wildcard_group_indices: defaultdict[tuple[WildcardVariantAnalysis, ...], list[int]] = (
@@ -62,13 +75,14 @@ def _build_index_state(candidates: tuple[Candidate, ...], language: str) -> _Can
     candidate_slot_tokens: list[frozenset[str]] = []
 
     for i, candidate in enumerate(candidates):
-        exact_normalized.setdefault(candidate.normalized_text, []).append(candidate)
+        singleton = (candidate,)
+        _append_exact(exact_normalized, candidate.normalized_text, singleton)
         no_diac = (
             candidate.normalized_text_no_diacritics
             if candidate.language == language
             else normalize_text_no_diacritics_from_normalized(candidate.normalized_text, language)
         )
-        exact_no_diacritics.setdefault(no_diac, []).append(candidate)
+        _append_exact(exact_no_diacritics, no_diac, singleton)
         if literal_text := candidate.metadata.get("literal_text"):
             all_tokens.update(literal_tokens_list(literal_text))
         if candidate.has_wildcard:
@@ -119,10 +133,10 @@ class CanonicalIndex:
     _positional_literal_tokens: frozenset[str] = field(
         init=False, repr=False, compare=False, default_factory=frozenset
     )
-    _exact_normalized_lookup: dict[str, list[Candidate]] = field(
+    _exact_normalized_lookup: _ExactLookup = field(
         init=False, repr=False, compare=False, default_factory=dict
     )
-    _exact_no_diacritics_lookup: dict[str, list[Candidate]] = field(
+    _exact_no_diacritics_lookup: _ExactLookup = field(
         init=False, repr=False, compare=False, default_factory=dict
     )
     _wildcard_always_passes: frozenset[int] = field(
