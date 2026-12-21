@@ -27,6 +27,7 @@ LIGHT = "HassTurnOn"
 ORIGINAL = "Spiele Weihnachtsmusik"
 CANONICAL = "Spiel Weihnachtsmusik ab"
 FALLBACK = "conversation.music_assistant"
+OTHER_FALLBACK = "conversation.external"
 
 
 def _recognized(name: str) -> SimpleNamespace:
@@ -67,7 +68,9 @@ class RoutingCase:
         manager = SimpleNamespace(default_agent=self.agent)
         monkeypatch.setattr(agent_manager, "get_agent_manager", lambda hass: manager)
         fallback = SimpleNamespace(entity_id=FALLBACK, unique_id="music")
-        component = SimpleNamespace(entities=[fallback], get_entity={FALLBACK: fallback}.get)
+        other = SimpleNamespace(entity_id=OTHER_FALLBACK, unique_id="external")
+        agents = {FALLBACK: fallback, OTHER_FALLBACK: other}
+        component = SimpleNamespace(entities=list(agents.values()), get_entity=agents.get)
         self.hass = MagicMock(data={DATA_COMPONENT: component})
         # Older HA releases resolve the default agent directly from hass.data.
         if (key := getattr(agent_manager, "DATA_DEFAULT_ENTITY", None)) is not None:
@@ -149,6 +152,46 @@ async def test_pipeline_shortcut_obeys_updated_routing(
     assert await routing.run() == [(FALLBACK, ORIGINAL)]
     assert routing.runtime.diagnostics.last_fallback_reason == "intent_routing_bypass"
     routing.rank.assert_not_called()
+
+
+@pytest.mark.parametrize("change_on", [ORIGINAL, CANONICAL])
+async def test_routing_change_during_recognition(routing: RoutingCase, change_on: str) -> None:
+    """A policy and destination saved during recognition apply to the next turn."""
+
+    def recognize(user_input: MockConversationInput) -> SimpleNamespace | None:
+        """Simulate an options save during original recognition or candidate preflight."""
+        if user_input.text != change_on:
+            return None
+        routing.entry.options = {
+            **routing.entry.options,
+            "intent_routing_list": [LIGHT],
+            "fallback_agent_id": OTHER_FALLBACK,
+        }
+        return _recognized(MEDIA)
+
+    routing.recognize.side_effect = recognize
+    assert await routing.run() == [(FALLBACK, ORIGINAL)]
+    assert routing.runtime.diagnostics.last_fallback_reason == "intent_routing_bypass"
+
+    routing.recognize.side_effect = None
+    assert await routing.run() == [(HOME_ASSISTANT_AGENT, CANONICAL)]
+    routing.recognize.return_value = _recognized(LIGHT)
+    assert await routing.run() == [(OTHER_FALLBACK, ORIGINAL)]
+
+
+async def test_captured_fallback_goes_offline(routing: RoutingCase) -> None:
+    """Do not substitute the newly configured agent when the original goes offline."""
+
+    def recognize(_user_input: MockConversationInput) -> SimpleNamespace:
+        """Change the destination and availability before dispatch."""
+        routing.entry.options = {**routing.entry.options, "fallback_agent_id": OTHER_FALLBACK}
+        routing.hass.data[DATA_COMPONENT].get_entity(FALLBACK).available = False
+        return _recognized(MEDIA)
+
+    routing.recognize.side_effect = recognize
+    result = await routing.entity._async_process_request(routing.input)
+    assert result.response.error_code == IntentResponseErrorCode.UNKNOWN
+    routing.converse.assert_not_called()
 
 
 async def test_plural_recognizer_checks_later_results(routing: RoutingCase) -> None:

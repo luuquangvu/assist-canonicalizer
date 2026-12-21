@@ -88,9 +88,10 @@ class _IntentRoutingBypassError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class _RequestRouting:
-    """Keep the entry policy and strict evidence local to this request."""
+    """Keep the policy, its destination and recognition evidence together."""
 
     policy: IntentRoutingPolicy
+    fallback_agent_id: str
     original: RecognitionObservation
     exact_intents: frozenset[str]
 
@@ -484,6 +485,8 @@ class AssistCanonicalizerConversationEntity(
         policy = resolve_entry_intent_routing_policy(self._entry)
         routing = None
         if policy.enabled:
+            # Options can change while recognition is awaiting Home Assistant.
+            fallback_agent_id = self._fallback_agent_id(HOME_ASSISTANT_AGENT)
             original = await async_observe_delegated_text(
                 self.hass,
                 user_input,
@@ -500,7 +503,7 @@ class AssistCanonicalizerConversationEntity(
             ):
                 strict = await async_strict_intent_names(self.hass, user_input)
                 exact_intents = strict.intersection(original.intent_names)
-            routing = _RequestRouting(policy, original, exact_intents)
+            routing = _RequestRouting(policy, fallback_agent_id, original, exact_intents)
 
         try:
             result = await self._async_try_local(user_input, routing)
@@ -519,13 +522,13 @@ class AssistCanonicalizerConversationEntity(
         if routing is None:
             return await self._delegate_raw_text(user_input)
         try:
-            if not is_valid_routing_fallback(
-                self.hass, self._entry, self._fallback_agent_id(HOME_ASSISTANT_AGENT)
-            ):
+            if not is_valid_routing_fallback(self.hass, self._entry, routing.fallback_agent_id):
                 message = "Intent routing requires a separate, available fallback agent"
                 self._runtime.update_diagnostics(last_error=message)
                 return self._error_result(user_input, message)
-            return await self._delegate_raw_text(user_input)
+            return await self._async_converse_with_agent(
+                user_input.text, user_input, routing.fallback_agent_id
+            )
         except Exception as err:
             self._runtime.update_diagnostics(last_error=str(err))
             return self._error_result(user_input, str(err))
@@ -1193,12 +1196,7 @@ class AssistCanonicalizerConversationEntity(
         return execution_result
 
     async def _delegate_raw_text(self, user_input: ConversationInput) -> ConversationResult:
-        """Send untouched user text to the configured fallback conversation agent.
-
-        This boundary must remain reachable after every unsuccessful local path,
-        including handler errors and delegate exceptions. The configured agent may be
-        an LLM and must not be bypassed based on assumptions about local side effects.
-        """
+        """Send untouched text to the current fallback when intent routing is disabled."""
         return await self._delegate_text(user_input.text, user_input, primary=False)
 
     async def _async_error_allows_candidate_recovery(
@@ -1347,6 +1345,12 @@ class AssistCanonicalizerConversationEntity(
         agent_id = (
             HOME_ASSISTANT_AGENT if primary else self._fallback_agent_id(HOME_ASSISTANT_AGENT)
         )
+        return await self._async_converse_with_agent(text, user_input, agent_id)
+
+    async def _async_converse_with_agent(
+        self, text: str, user_input: ConversationInput, agent_id: str
+    ) -> ConversationResult:
+        """Forward the conversation context to the already selected agent."""
         optional_arguments = {
             argument: getattr(user_input, argument, None)
             for argument in CONVERSATION_INPUT_OPTIONAL_FIELDS
