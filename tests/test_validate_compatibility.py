@@ -13,6 +13,7 @@ from tools import validate_compatibility
 TEST_DEP_VERSIONS = {"home-assistant-intents": "2026.6.1"}
 ASSIST_RUNTIME_VERSIONS = {
     "aiodns": "4.0.0",
+    "habluetooth": "7.2.1",
     "ha-ffmpeg": "3.2.2",
     "mutagen": "1.47.0",
     "pymicro-vad": "1.0.1",
@@ -1929,7 +1930,9 @@ def test_main_outputs_required_test_dependency_metadata(
 
     validate_compatibility.main()
 
-    assert validate_compatibility.orjson.loads(capsys.readouterr().out) == {
+    metadata = validate_compatibility.orjson.loads(capsys.readouterr().out)
+    assert "habluetooth" in metadata["homeassistant_constraint_packages"]
+    assert metadata == {
         "required_packages": list(validate_compatibility._REQUIRED_TEST_DEPS),
         "homeassistant_constraint_packages": list(validate_compatibility._HA_CONSTRAINED_TEST_DEPS),
         "optional_homeassistant_constraint_packages": list(

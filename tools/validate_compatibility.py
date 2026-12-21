@@ -72,6 +72,7 @@ _VENV_DEPENDENCY_MARKER = ".assist_canonicalizer_test_dependencies.json"
 _AIODNS_PACKAGE = "aiodns"
 _AIOHASUPERVISOR_PACKAGE = "aiohasupervisor"
 _GAZETTEER_PACKAGE = "gazetteer-matcher"
+_HABLUETOOTH_PACKAGE = "habluetooth"
 _HASSIL_PACKAGE = "hassil"
 _INTENTS_PACKAGE = "home-assistant-intents"
 _ASSIST_RUNTIME_PACKAGES = (
@@ -82,6 +83,7 @@ _ASSIST_RUNTIME_PACKAGES = (
 )
 _HA_CONSTRAINED_TEST_DEPS = (
     _AIODNS_PACKAGE,
+    _HABLUETOOTH_PACKAGE,
     _HASSIL_PACKAGE,
     _INTENTS_PACKAGE,
     *_ASSIST_RUNTIME_PACKAGES,
@@ -415,6 +417,7 @@ def _resolve_test_dependency_versions(
     """Return Home Assistant test dependency versions."""
     versions = {
         _AIODNS_PACKAGE: _get_required_package_version(ha_ver, _AIODNS_PACKAGE),
+        _HABLUETOOTH_PACKAGE: _get_required_package_version(ha_ver, _HABLUETOOTH_PACKAGE),
         _INTENTS_PACKAGE: _get_home_assistant_intents_version(ha_ver),
         _HASSIL_PACKAGE: _get_hassil_version(ha_ver),
         _test_harness_dependency_for_ha(ha_ver): _validate_version_label(

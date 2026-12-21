@@ -120,6 +120,23 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
 
 ---
 
+## Định tuyến ý định
+
+Bạn có thể chọn những ý định Home Assistant được xử lý cục bộ và những yêu cầu cần chuyển tới tác nhân dự phòng. Sau khi lưu, cấu hình có hiệu lực từ yêu cầu tiếp theo mà không cần tải lại tích hợp.
+
+| Chế độ             | Cách xử lý                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| Tắt (mặc định)     | Giữ nguyên cách xử lý hiện tại. Danh sách đã lưu tạm thời không có hiệu lực.                       |
+| Danh sách chặn     | Chuyển các ý định đã chọn tới tác nhân dự phòng. Các ý định khác vẫn qua các bước kiểm tra cục bộ. |
+| Danh sách cho phép | Chỉ cho phép xử lý cục bộ các ý định đã chọn. Chuyển các ý định khác tới tác nhân dự phòng.        |
+
+Khi bật định tuyến, hãy chọn ít nhất một ý định và một tác nhân dự phòng riêng. Mở lại biểu mẫu để cập nhật danh sách ý định đã đăng ký. Bạn có thể xóa hoặc giữ lại lựa chọn cũ nếu trình xử lý ý định đó tạm thời không khả dụng.
+
+**Ngoại lệ khớp chính xác** cho phép xử lý cục bộ một ý định bị hạn chế nếu Home Assistant nhận diện được ý định đó ngay từ câu gốc ở chế độ khớp nghiêm ngặt. Riêng việc sửa câu thành công hoặc đạt điểm xếp hạng 1,0 chưa đủ để áp dụng ngoại lệ. Trường văn bản tự do như tên bài hát vẫn có thể khớp chính xác mẫu câu. Hãy tắt ngoại lệ nếu muốn luôn chuyển những yêu cầu này tới tác nhân dự phòng.
+
+> [!IMPORTANT]
+> Hãy tắt `prefer_local_intents` trong pipeline Assist để Home Assistant không thực thi ý định trước khi chuyển câu lệnh đến tích hợp. Các tự động hóa kích hoạt bằng câu nói vẫn được ưu tiên. Trong tích hợp, tính năng bỏ qua bằng từ khóa nóng vẫn chạy trước và cắt bỏ tiền tố. Định tuyến ý định kiểm tra câu gốc và các phương án thực thi cục bộ, kể cả khi khôi phục. Nếu một phương án có thể thực thi bị chặn, tác nhân dự phòng nhận nguyên văn câu lệnh. **Test Match** chỉ đánh giá độ khớp từ vựng; hãy xem `intent_routing_bypass` trong dữ liệu chẩn đoán.
+
 ## Cách hoạt động
 
 Cách các câu lệnh được chuyển đến Assist Canonicalizer phụ thuộc vào tùy chọn **prefer_local_intents** trong pipeline Assist của bạn:
@@ -133,7 +150,9 @@ Bên trong Assist Canonicalizer, luồng xử lý diễn ra như sau:
 flowchart TD
     A[Nhập liệu từ người dùng] --> HW{Khớp từ khóa nóng bỏ qua?}
     HW -->|Có| HW_G[Tác nhân dự phòng nhận câu lệnh đã cắt tiền tố]
-    HW -->|Không| L{HassIL xử lý được yêu cầu gốc?}
+    HW -->|Không| T{Ý định cần chuyển tới tác nhân dự phòng?}
+    T -->|Có| G
+    T -->|Không| L{HassIL xử lý được yêu cầu gốc?}
     L -->|Có| H[Trả về kết quả từ Home Assistant]
     L -->|Không| B[Chuẩn hóa văn bản]
     B --> C[Tra cứu chỉ mục]
@@ -141,14 +160,15 @@ flowchart TD
     D --> E{Đạt ngưỡng tin cậy?}
     E -->|Đạt| P{Tiền kiểm nhận diện}
     E -->|Không đạt| G[Tác nhân dự phòng nhận yêu cầu gốc]
-    P -->|Ý định khả thi| F[Thực thi qua tác nhân Home Assistant]
+    P -->|Ý định khả thi và được phép| F[Thực thi qua tác nhân Home Assistant]
+    P -->|Bị chặn| G
     P -->|Không hợp lệ hoặc trình kích hoạt câu| J{Câu khác đạt lại toàn bộ ngưỡng?}
     J -->|Có, tối đa 3 văn bản| P
     J -->|Không| G
     F -->|Thành công| H[Trả về kết quả từ Home Assistant]
     F -->|Bị từ chối| R{Có thể thử lại an toàn?}
     R -->|Không| G
-    R -->|Có| Q{Câu khác đạt ngưỡng và vượt tiền kiểm?}
+    R -->|Có| Q{Câu khác đạt ngưỡng, vượt tiền kiểm và được phép?}
     Q -->|Có, thử một lần| K[Thực thi ứng viên khôi phục]
     Q -->|Không| G
     K -->|Thành công| H

@@ -120,6 +120,23 @@ People do not always phrase the same request in the same way. Word order, filler
 
 ---
 
+## Intent routing
+
+Choose which intents Home Assistant can handle locally and which requests go to your fallback agent. Changes take effect on the next request after saving, without reloading the integration.
+
+| Mode               | Local processing                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Disabled (default) | Keep the usual behavior. Saved selections are inactive.                                      |
+| Blacklist          | Send the selected intents to fallback. Other intents follow the usual local checks.          |
+| Whitelist          | Only the selected intents are eligible for local processing. Send other intents to fallback. |
+
+Choose at least one intent and a separate fallback agent for either active mode. Reopen the form to refresh the list of registered intent handlers. Previously selected handlers that are unavailable can be removed or kept for later.
+
+The optional **exact-match exception** allows a restricted intent when Home Assistant strictly recognizes it in the original request. A corrected sentence or a ranking score of 1.0 alone cannot grant this exception. A wildcard such as a song title can still match the grammar exactly. Leave the exception off to always forward those requests.
+
+> [!IMPORTANT]
+> Turn off `prefer_local_intents` in your Assist pipeline for full control. Home Assistant can otherwise execute a matching intent before this agent receives it. Sentence automations retain their priority. Hot Word Bypass still runs first inside the agent and strips its prefix. Intent routing checks the original input and any proposed local execution, including recovery. If a possible execution is blocked, the original input goes to fallback. **Test Match** reports lexical scores only; check diagnostics for `intent_routing_bypass`.
+
 ## How It Works
 
 How requests reach Assist Canonicalizer depends on your Assist pipeline's **prefer_local_intents** setting:
@@ -133,7 +150,9 @@ Inside Assist Canonicalizer, the execution flow is as follows:
 flowchart TD
     A[User Input] --> HW{Hot word bypass matched?}
     HW -->|Yes| HW_G[Fallback Agent Receives Stripped Prompt]
-    HW -->|No| L{Can HassIL handle the original input?}
+    HW -->|No| T{Intent routing bypass?}
+    T -->|Yes| G
+    T -->|No| L{Can HassIL handle the original input?}
     L -->|Yes| H[Return Home Assistant Result]
     L -->|No| B[Text Normalization]
     B --> C[Index Lookup]
@@ -141,14 +160,15 @@ flowchart TD
     D --> E{Confidence Gate}
     E -->|Pass| P{Live recognition preflight}
     E -->|Fail| G[Fallback Agent Receives Original Input]
-    P -->|Executable intent| F[Execute with Home Assistant Agent]
+    P -->|Executable and allowed| F[Execute with Home Assistant Agent]
+    P -->|Blocked| G
     P -->|Invalid or sentence trigger| J{Distinct candidate passes full gates?}
     J -->|Yes, up to 3 texts| P
     J -->|No| G
     F -->|Success| H[Return Home Assistant Result]
     F -->|Rejected| R{Safe to retry?}
     R -->|No| G
-    R -->|Yes| Q{Another candidate passes gates and live preflight?}
+    R -->|Yes| Q{Another candidate passes gates, preflight and routing?}
     Q -->|Yes, once| K[Execute Recovery Candidate]
     Q -->|No| G
     K -->|Success| H

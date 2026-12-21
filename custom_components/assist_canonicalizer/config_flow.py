@@ -10,6 +10,7 @@ from homeassistant.components.conversation.const import DATA_COMPONENT, HOME_ASS
 from homeassistant.components.conversation.entity import ConversationEntity
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import intent
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -31,8 +32,10 @@ from .const import (
     DOMAIN,
     NAME,
     ConfigKey,
+    IntentRoutingMode,
 )
 from .ha_compat import vol
+from .intent_routing import agent_belongs_to_entry, is_valid_routing_fallback, routing_intents
 from .utils import normalize_hotword_list
 
 
@@ -47,9 +50,12 @@ class AssistCanonicalizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create a single Assist Canonicalizer config entry."""
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
-        if user_input is None:
-            return self.async_show_form(step_id="user", data_schema=_config_schema(self.hass))
-        return self.async_create_entry(title=NAME, data=user_input)
+        errors = _routing_errors(self.hass, None, user_input or {})
+        if user_input is not None and not errors:
+            return self.async_create_entry(title=NAME, data=user_input)
+        return self.async_show_form(
+            step_id="user", data_schema=_config_schema(self.hass, user_input), errors=errors or None
+        )
 
     @staticmethod
     def async_get_options_flow(
@@ -71,16 +77,34 @@ class AssistCanonicalizerOptionsFlow(config_entries.OptionsFlow):
     ) -> ConfigFlowResult:
         """Manage Assist Canonicalizer options."""
         current = {**self._config_entry.data, **self._config_entry.options}
-        if user_input is None:
-            return self.async_show_form(
-                step_id="init",
-                data_schema=_config_schema(
-                    self.hass,
-                    current,
-                    exclude_agent_id=self._config_entry.entry_id,
-                ),
-            )
-        return self.async_create_entry(title="", data=user_input)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            current.update(user_input)
+            errors = _routing_errors(self.hass, self._config_entry, current)
+            if not errors:
+                options = {**self._config_entry.options, **user_input}
+                return self.async_create_entry(title="", data=options)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_config_schema(
+                self.hass, current, exclude_agent_id=self._config_entry.entry_id
+            ),
+            errors=errors or None,
+        )
+
+
+def _routing_errors(
+    hass: HomeAssistant, entry: config_entries.ConfigEntry | None, values: Mapping[str, object]
+) -> dict[str, str]:
+    """Validate the effective routing selection and fallback together."""
+    errors: dict[str, str] = {}
+    mode = values.get(ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED)
+    if mode != IntentRoutingMode.DISABLED:
+        if not routing_intents(values.get(ConfigKey.INTENT_ROUTING_LIST)):
+            errors[ConfigKey.INTENT_ROUTING_LIST.value] = "intent_routing_empty"
+        if not is_valid_routing_fallback(hass, entry, values.get(ConfigKey.FALLBACK_AGENT_ID)):
+            errors[ConfigKey.FALLBACK_AGENT_ID.value] = "intent_routing_fallback"
+    return errors
 
 
 def _config_schema(
@@ -94,6 +118,8 @@ def _config_schema(
     fallback_default = str(defaults.get(ConfigKey.FALLBACK_AGENT_ID, "") or HOME_ASSISTANT_AGENT)
     raw_hotword = defaults.get(ConfigKey.HOTWORD, DEFAULT_HOTWORD)
     hotword_default = normalize_hotword_list(raw_hotword)
+    selected = routing_intents(defaults.get(ConfigKey.INTENT_ROUTING_LIST))
+    registered = {handler.intent_type for handler in intent.async_get(hass)}
     return vol.Schema(
         {
             vol.Optional(
@@ -110,6 +136,35 @@ def _config_schema(
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             ),
+            vol.Optional(
+                ConfigKey.INTENT_ROUTING_MODE.value,
+                default=defaults.get(
+                    ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED.value
+                ),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[mode.value for mode in IntentRoutingMode],
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key=ConfigKey.INTENT_ROUTING_MODE.value,
+                )
+            ),
+            vol.Optional(ConfigKey.INTENT_ROUTING_LIST.value, default=selected): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {
+                            "value": name,
+                            "label": name if name in registered else f"{name} (Unavailable)",
+                        }
+                        for name in sorted(registered.union(selected), key=str.casefold)
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                    multiple=True,
+                )
+            ),
+            vol.Optional(
+                ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH.value,
+                default=defaults.get(ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH, False),
+            ): BooleanSelector(),
             vol.Optional(
                 ConfigKey.MIN_CONFIDENCE.value,
                 default=defaults.get(ConfigKey.MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE),
@@ -177,14 +232,8 @@ def _fallback_agent_choices(
 
 def _entity_is_excluded(entity: object, agent_id: str, exclude_agent_id: str | None) -> bool:
     """Return whether a conversation entity belongs to the canonicalizer entry."""
-    registry_entry = getattr(entity, "registry_entry", None)
     return exclude_agent_id is not None and (
-        agent_id == exclude_agent_id
-        or getattr(entity, "unique_id", None) == f"{exclude_agent_id}-conversation"
-        or (
-            registry_entry is not None
-            and getattr(registry_entry, "config_entry_id", None) == exclude_agent_id
-        )
+        agent_id == exclude_agent_id or agent_belongs_to_entry(entity, exclude_agent_id)
     )
 
 

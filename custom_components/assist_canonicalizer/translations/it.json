@@ -10,12 +10,24 @@
           "min_margin": "Margine di confidenza di base",
           "enable_hotword": "Abilita bypass con parola di attivazione",
           "hotword": "Parola di attivazione personalizzata",
-          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione"
+          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione",
+          "intent_routing_mode": "Instradamento degli intenti",
+          "intent_routing_list": "Intenti selezionati",
+          "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+        },
+        "data_description": {
+          "intent_routing_mode": "Disattiva prefer_local_intents nella pipeline di Assist affinché le richieste raggiungano Assist Canonicalizer.",
+          "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
+          "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "È consentita una sola istanza di Assist Canonicalizer."
+    },
+    "error": {
+      "intent_routing_empty": "Seleziona almeno un intento.",
+      "intent_routing_fallback": "Scegli un agente di fallback disponibile diverso da Home Assistant e Assist Canonicalizer."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Margine di confidenza di base",
           "enable_hotword": "Abilita bypass con parola di attivazione",
           "hotword": "Parola di attivazione personalizzata",
-          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione"
+          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione",
+          "intent_routing_mode": "Instradamento degli intenti",
+          "intent_routing_list": "Intenti selezionati",
+          "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+        },
+        "data_description": {
+          "intent_routing_mode": "Disattiva prefer_local_intents nella pipeline di Assist affinché le richieste raggiungano Assist Canonicalizer.",
+          "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
+          "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Seleziona almeno un intento.",
+      "intent_routing_fallback": "Scegli un agente di fallback disponibile diverso da Home Assistant e Assist Canonicalizer."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Disattivato",
+        "blacklist": "Lista di blocco",
+        "whitelist": "Lista di autorizzazione"
       }
     }
   },

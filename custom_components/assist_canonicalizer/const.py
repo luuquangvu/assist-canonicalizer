@@ -11,11 +11,22 @@ class ConfigKey(StrEnum):
     """Configuration keys for Assist Canonicalizer."""
 
     FALLBACK_AGENT_ID = "fallback_agent_id"
+    INTENT_ROUTING_MODE = "intent_routing_mode"
+    INTENT_ROUTING_LIST = "intent_routing_list"
+    INTENT_ROUTING_ALLOW_EXACT_MATCH = "intent_routing_allow_exact_match"
     MIN_CONFIDENCE = "min_confidence"
     MIN_MARGIN = "min_margin"
     ENABLE_HOTWORD = "enable_hotword"
     HOTWORD = "hotword"
     HOTWORD_MIN_CONFIDENCE = "hotword_min_confidence"
+
+
+class IntentRoutingMode(StrEnum):
+    """Select which intents bypass canonicalization."""
+
+    DISABLED = "disabled"
+    BLACKLIST = "blacklist"
+    WHITELIST = "whitelist"
 
 
 DATA_RUNTIME = "runtime"
@@ -204,6 +215,7 @@ class FallbackReason(StrEnum):
     UNEXPECTED_EXCEPTION = "unexpected_exception"
     NO_CANDIDATE = "no_candidate"
     HOTWORD_MATCHED = "hotword_matched"
+    INTENT_ROUTING_BYPASS = "intent_routing_bypass"
 
 
 # GENERIC_LATIN_REPLACEMENTS maps specific Latin-extended characters

@@ -10,12 +10,24 @@
           "min_margin": "基准置信度裕量",
           "enable_hotword": "启用热词绕过",
           "hotword": "自定义热词",
-          "hotword_min_confidence": "热词匹配置信度"
+          "hotword_min_confidence": "热词匹配置信度",
+          "intent_routing_mode": "意图路由",
+          "intent_routing_list": "所选意图",
+          "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+        },
+        "data_description": {
+          "intent_routing_mode": "请在 Assist 管道中关闭 prefer_local_intents，以便将请求发送到 Assist Canonicalizer。",
+          "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
+          "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
         }
       }
     },
     "abort": {
       "single_instance_allowed": "仅允许配置一个 Assist Canonicalizer 实例。"
+    },
+    "error": {
+      "intent_routing_empty": "请至少选择一个意图。",
+      "intent_routing_fallback": "请选择 Home Assistant 和 Assist Canonicalizer 以外的可用备用代理。"
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "基准置信度裕量",
           "enable_hotword": "启用热词绕过",
           "hotword": "自定义热词",
-          "hotword_min_confidence": "热词匹配置信度"
+          "hotword_min_confidence": "热词匹配置信度",
+          "intent_routing_mode": "意图路由",
+          "intent_routing_list": "所选意图",
+          "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+        },
+        "data_description": {
+          "intent_routing_mode": "请在 Assist 管道中关闭 prefer_local_intents，以便将请求发送到 Assist Canonicalizer。",
+          "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
+          "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "请至少选择一个意图。",
+      "intent_routing_fallback": "请选择 Home Assistant 和 Assist Canonicalizer 以外的可用备用代理。"
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "已禁用",
+        "blacklist": "黑名单",
+        "whitelist": "白名单"
       }
     }
   },

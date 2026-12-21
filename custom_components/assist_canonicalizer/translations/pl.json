@@ -10,12 +10,24 @@
           "min_margin": "Bazowy margines pewności",
           "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
           "hotword": "Własne słowo kluczowe",
-          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego"
+          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego",
+          "intent_routing_mode": "Kierowanie intencji",
+          "intent_routing_list": "Wybrane intencje",
+          "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+        },
+        "data_description": {
+          "intent_routing_mode": "Wyłącz prefer_local_intents w potoku Assist, aby żądania trafiały do Assist Canonicalizer.",
+          "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
+          "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Dozwolona jest tylko jedna instancja Assist Canonicalizer."
+    },
+    "error": {
+      "intent_routing_empty": "Wybierz co najmniej jedną intencję.",
+      "intent_routing_fallback": "Wybierz dostępnego agenta zapasowego innego niż Home Assistant lub Assist Canonicalizer."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Bazowy margines pewności",
           "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
           "hotword": "Własne słowo kluczowe",
-          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego"
+          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego",
+          "intent_routing_mode": "Kierowanie intencji",
+          "intent_routing_list": "Wybrane intencje",
+          "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+        },
+        "data_description": {
+          "intent_routing_mode": "Wyłącz prefer_local_intents w potoku Assist, aby żądania trafiały do Assist Canonicalizer.",
+          "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
+          "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Wybierz co najmniej jedną intencję.",
+      "intent_routing_fallback": "Wybierz dostępnego agenta zapasowego innego niż Home Assistant lub Assist Canonicalizer."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Wyłączone",
+        "blacklist": "Lista blokowanych",
+        "whitelist": "Lista dozwolonych"
       }
     }
   },
