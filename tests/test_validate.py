@@ -118,6 +118,16 @@ def _mock_installed_harness_versions(
     monkeypatch.setattr(validate.md, "version", fake_version)
 
 
+def test_local_validation_detects_habluetooth_drift(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep habluetooth in the local constraint check even when HA installs it indirectly."""
+    packages = _load_project_dependency_packages(str(Path(validate.__file__).resolve().parents[1]))
+    _mock_installed_harness_versions(monkeypatch, {"habluetooth": "10.0.1"})
+
+    assert validate._constraint_drift(packages, {"habluetooth": "7.2.1"}) == [
+        ("habluetooth", "10.0.1", "7.2.1")
+    ]
+
+
 def test_check_local_ha_harness_alignment_accepts_exact_pair(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
