@@ -27,6 +27,7 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
     - [Cách 2: Sử dụng HACS (Phiên bản cũ)](#cách-2-sử-dụng-hacs-phiên-bản-cũ)
     - [Cách 3: Cài đặt thủ công](#cách-3-cài-đặt-thủ-công)
   - [Thiết lập và cấu hình](#thiết-lập-và-cấu-hình)
+  - [Định tuyến ý định](#định-tuyến-ý-định)
   - [Cách hoạt động](#cách-hoạt-động)
   - [Kết quả đo kiểm](#kết-quả-đo-kiểm)
   - [Các hành động trong Công cụ nhà phát triển](#các-hành-động-trong-công-cụ-nhà-phát-triển)

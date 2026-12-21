@@ -177,6 +177,13 @@ def _observe_results(
     return _observation_from_result(results[0], started_at, forwarded_context, tuple(additional))
 
 
+async def _await_recognition(result: object, method: str) -> object:
+    """Validate the return type of a dynamically discovered recognition method."""
+    if not inspect.isawaitable(result):
+        raise TypeError(f"{method} returned a non-awaitable result")
+    return await result
+
+
 def _recognition_calls_or_error(
     hass: HomeAssistant,
 ) -> (
@@ -207,10 +214,9 @@ def _recognition_calls_or_error(
 
     async def call_recognize_trigger(user_input: ConversationInput) -> object:
         """Call the dynamically discovered sentence-trigger recognizer."""
-        result = recognize_trigger(user_input)
-        if not inspect.isawaitable(result):
-            raise TypeError("async_recognize_sentence_trigger returned a non-awaitable result")
-        return await result
+        return await _await_recognition(
+            recognize_trigger(user_input), "async_recognize_sentence_trigger"
+        )
 
     async def call_recognize_intent(user_input: ConversationInput, strict: bool) -> list[object]:
         """Call the dynamically discovered intent recognizer."""
@@ -219,9 +225,7 @@ def _recognition_calls_or_error(
             if strict
             else recognize_intent(user_input)
         )
-        if not inspect.isawaitable(result):
-            raise TypeError(f"{intent_recognizer_name} returned a non-awaitable result")
-        recognized = await result
+        recognized = await _await_recognition(result, intent_recognizer_name)
         if not intent_recognizer_returns_list:
             return [] if recognized is None else [recognized]
         if not isinstance(recognized, list):

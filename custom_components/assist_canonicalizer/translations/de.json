@@ -16,7 +16,7 @@
           "intent_routing_allow_exact_match": "Exakte Treffer lokal zulassen"
         },
         "data_description": {
-          "intent_routing_mode": "Deaktiviere prefer_local_intents in deiner Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
+          "intent_routing_mode": "Deaktivieren Sie prefer_local_intents in Ihrer Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
           "intent_routing_list": "Die Sperrliste leitet ausgewählte Intents an den Fallback-Agenten weiter, die Positivliste alle anderen.",
           "intent_routing_allow_exact_match": "Anfragen lokal verarbeiten, wenn Home Assistant den Originaltext vor jeder Korrektur exakt erkennt."
         }
@@ -26,8 +26,8 @@
       "single_instance_allowed": "Es ist nur eine einzige Instanz von Assist Canonicalizer zulässig."
     },
     "error": {
-      "intent_routing_empty": "Wähle mindestens einen Intent aus.",
-      "intent_routing_fallback": "Wähle einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer."
+      "intent_routing_empty": "Wählen Sie mindestens einen Intent aus.",
+      "intent_routing_fallback": "Wählen Sie einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer aus."
     }
   },
   "options": {
@@ -47,15 +47,15 @@
           "intent_routing_allow_exact_match": "Exakte Treffer lokal zulassen"
         },
         "data_description": {
-          "intent_routing_mode": "Deaktiviere prefer_local_intents in deiner Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
+          "intent_routing_mode": "Deaktivieren Sie prefer_local_intents in Ihrer Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
           "intent_routing_list": "Die Sperrliste leitet ausgewählte Intents an den Fallback-Agenten weiter, die Positivliste alle anderen.",
           "intent_routing_allow_exact_match": "Anfragen lokal verarbeiten, wenn Home Assistant den Originaltext vor jeder Korrektur exakt erkennt."
         }
       }
     },
     "error": {
-      "intent_routing_empty": "Wähle mindestens einen Intent aus.",
-      "intent_routing_fallback": "Wähle einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer."
+      "intent_routing_empty": "Wählen Sie mindestens einen Intent aus.",
+      "intent_routing_fallback": "Wählen Sie einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer aus."
     }
   },
   "selector": {

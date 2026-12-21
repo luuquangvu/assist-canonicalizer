@@ -27,6 +27,7 @@ People do not always phrase the same request in the same way. Word order, filler
     - [Option 2: Using HACS (Legacy Versions)](#option-2-using-hacs-legacy-versions)
     - [Option 3: Manual Installation](#option-3-manual-installation)
   - [Setup and Configuration](#setup-and-configuration)
+  - [Intent routing](#intent-routing)
   - [How It Works](#how-it-works)
   - [Benchmark Results](#benchmark-results)
   - [Developer Tools Actions](#developer-tools-actions)

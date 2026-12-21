@@ -242,14 +242,15 @@ async def test_set_fallback_agent_respects_active_routing(agent_id: str, agent: 
         },
     )
     hass = MockHass(CanonicalizerRuntime(), entry)
-    call = MockServiceCall({AttributeName.AGENT_ID: agent_id})
+    service_hass = _as_hass(hass)
+    call = cast(ServiceCall, MockServiceCall({AttributeName.AGENT_ID: agent_id}))
     with (
         patch(
             "custom_components.assist_canonicalizer.services.async_get_agent", return_value=agent
         ),
         pytest.raises(HomeAssistantError, match="Intent routing requires"),
     ):
-        await _handle_set_fallback_agent(_as_hass(hass), cast(ServiceCall, call))
+        await _handle_set_fallback_agent(service_hass, call)
     hass.config_entries.async_update_entry.assert_not_called()
 
 
