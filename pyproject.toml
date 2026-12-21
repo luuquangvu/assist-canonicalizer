@@ -10,6 +10,7 @@ dependencies = ["homeassistant>=2026.11.0", "rapidfuzz>=3.14.2"]
 dev = [
   "aiohasupervisor",
   "gazetteer-matcher",
+  "habluetooth",
   "hassil",
   "home-assistant-intents",
   "interrogate",
