@@ -10,12 +10,24 @@
           "min_margin": "Basisbetrouwbaarheidsmarge",
           "enable_hotword": "Hotword-bypass inschakelen",
           "hotword": "Aangepast hotword",
-          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid"
+          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid",
+          "intent_routing_mode": "Routering van intenties",
+          "intent_routing_list": "Geselecteerde intenties",
+          "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+        },
+        "data_description": {
+          "intent_routing_mode": "Schakel prefer_local_intents uit in je Assist-pijplijn zodat verzoeken Assist Canonicalizer bereiken.",
+          "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
+          "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Er is slechts één instantie van Assist Canonicalizer toegestaan."
+    },
+    "error": {
+      "intent_routing_empty": "Selecteer minstens één intentie.",
+      "intent_routing_fallback": "Kies een beschikbare fallback-agent die verschilt van Home Assistant en Assist Canonicalizer."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Basisbetrouwbaarheidsmarge",
           "enable_hotword": "Hotword-bypass inschakelen",
           "hotword": "Aangepast hotword",
-          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid"
+          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid",
+          "intent_routing_mode": "Routering van intenties",
+          "intent_routing_list": "Geselecteerde intenties",
+          "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+        },
+        "data_description": {
+          "intent_routing_mode": "Schakel prefer_local_intents uit in je Assist-pijplijn zodat verzoeken Assist Canonicalizer bereiken.",
+          "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
+          "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Selecteer minstens één intentie.",
+      "intent_routing_fallback": "Kies een beschikbare fallback-agent die verschilt van Home Assistant en Assist Canonicalizer."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Uitgeschakeld",
+        "blacklist": "Blokkeerlijst",
+        "whitelist": "Lijst met toegestane intenties"
       }
     }
   },

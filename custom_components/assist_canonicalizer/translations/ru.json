@@ -10,12 +10,24 @@
           "min_margin": "Базовый запас уверенности",
           "enable_hotword": "Включить обход по горячему слову",
           "hotword": "Пользовательское горячее слово",
-          "hotword_min_confidence": "Уверенность соответствия горячего слова"
+          "hotword_min_confidence": "Уверенность соответствия горячего слова",
+          "intent_routing_mode": "Маршрутизация намерений",
+          "intent_routing_list": "Выбранные намерения",
+          "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+        },
+        "data_description": {
+          "intent_routing_mode": "Отключите prefer_local_intents в конвейере Assist, чтобы запросы поступали в Assist Canonicalizer.",
+          "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
+          "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Допускается только один экземпляр Assist Canonicalizer."
+    },
+    "error": {
+      "intent_routing_empty": "Выберите хотя бы одно намерение.",
+      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Базовый запас уверенности",
           "enable_hotword": "Включить обход по горячему слову",
           "hotword": "Пользовательское горячее слово",
-          "hotword_min_confidence": "Уверенность соответствия горячего слова"
+          "hotword_min_confidence": "Уверенность соответствия горячего слова",
+          "intent_routing_mode": "Маршрутизация намерений",
+          "intent_routing_list": "Выбранные намерения",
+          "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+        },
+        "data_description": {
+          "intent_routing_mode": "Отключите prefer_local_intents в конвейере Assist, чтобы запросы поступали в Assist Canonicalizer.",
+          "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
+          "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Выберите хотя бы одно намерение.",
+      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Отключено",
+        "blacklist": "Список блокировки",
+        "whitelist": "Список разрешённых"
       }
     }
   },

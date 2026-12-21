@@ -8,6 +8,7 @@ import sys
 from collections import UserList
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -505,15 +506,16 @@ async def test_async_process_error_handling() -> None:
 
 
 @pytest.mark.asyncio
-async def test_async_process_with_runtime_flows() -> None:
+async def test_async_process_with_runtime_flows(tmp_path: Path) -> None:
     """Test _async_process_with_runtime routing, fallbacks, and validations."""
-    entry = MagicMock()
+    entry = MagicMock(data={})
     entry.options = {"min_confidence": 0.60, "min_margin": 0.05}
     entry.entry_id = "test_entry"
     runtime = CanonicalizerRuntime()
     entity = AssistCanonicalizerConversationEntity(entry, runtime)
 
     hass = MagicMock()
+    hass.config.path.side_effect = lambda *parts: str(tmp_path.joinpath(*parts))
     hass.async_create_task = lambda coro: asyncio.create_task(coro)
     hass.async_add_executor_job = AsyncMock(
         side_effect=_executor_job_returning_empty_snapshot_index

@@ -5,7 +5,10 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from homeassistant.components.conversation.const import HOME_ASSISTANT_AGENT
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import intent
+from homeassistant.helpers.selector import BooleanSelector, SelectSelector
 
 import custom_components.assist_canonicalizer.config_flow as config_flow
 from custom_components.assist_canonicalizer.config_flow import (
@@ -155,7 +158,7 @@ def test_config_schema_types(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda hass, exclude_agent_id: {"conversation.home_assistant": "Home Assistant"},
     )
 
-    hass = SimpleNamespace()
+    hass = SimpleNamespace(data={})
     schema = _config_schema(
         cast(HomeAssistant, hass),
         {
@@ -180,6 +183,33 @@ def test_config_schema_types(monkeypatch: pytest.MonkeyPatch) -> None:
     assert res["enable_hotword"] is True
     assert res["hotword"] == ["Jarvis", "Hey Jarvis"]
     assert res["hotword_min_confidence"] == 0.90
+    assert res["intent_routing_mode"] == "disabled"
+    assert res["intent_routing_list"] == []
+    assert res["intent_routing_allow_exact_match"] is False
+
+
+def test_intent_routing_selectors() -> None:
+    """Offer registered intents alongside previously selected, unavailable intents."""
+    hass = MagicMock()
+    handlers = [SimpleNamespace(intent_type=name) for name in ("HassTurnOn", "CustomIntent")]
+    with patch.object(intent, "async_get", return_value=handlers) as get_intents:
+        schema = _config_schema(hass, {"intent_routing_list": ["RemovedIntent", "HassTurnOn"]})
+    get_intents.assert_called_once_with(hass)
+    mode = schema.schema["intent_routing_mode"]
+    assert isinstance(mode, SelectSelector)
+    assert mode.config["translation_key"] == "intent_routing_mode"
+    assert mode.config["options"] == ["disabled", "blacklist", "whitelist"]
+    intents = schema.schema["intent_routing_list"]
+    assert isinstance(intents, SelectSelector)
+    assert intents.config["multiple"] is True
+    assert intents.config["options"] == [
+        {"value": "CustomIntent", "label": "CustomIntent"},
+        {"value": "HassTurnOn", "label": "HassTurnOn"},
+        {"value": "RemovedIntent", "label": "RemovedIntent (Unavailable)"},
+    ]
+    assert isinstance(schema.schema["intent_routing_allow_exact_match"], BooleanSelector)
+    defaults = schema({})
+    assert defaults["intent_routing_list"] == ["RemovedIntent", "HassTurnOn"]
 
 
 def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -190,7 +220,7 @@ def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.Mo
         "_available_fallback_agents",
         lambda hass, exclude_agent_id: {"conversation.home_assistant": "Home Assistant"},
     )
-    hass = SimpleNamespace()
+    hass = SimpleNamespace(data={})
 
     # 1. No defaults specified -> uses system defaults
     schema_default = _config_schema(cast(HomeAssistant, hass))
@@ -206,6 +236,77 @@ def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.Mo
     )
     res_str: Any = schema_str({})
     assert res_str["hotword"] == ["Jarvis"]
+
+
+@pytest.mark.asyncio
+async def test_setup_validates_routing_and_retains_input() -> None:
+    """Display both field errors and let the user correct the routing configuration."""
+    flow = AssistCanonicalizerConfigFlow()
+    flow.hass = MagicMock()
+    values: dict[str, object] = {
+        "intent_routing_mode": "blacklist",
+        "intent_routing_list": [],
+        "intent_routing_allow_exact_match": True,
+        "fallback_agent_id": HOME_ASSISTANT_AGENT,
+    }
+    with (
+        patch.object(flow, "_async_current_entries", return_value=[]),
+        patch.object(flow, "async_show_form") as show,
+        patch.object(flow, "async_create_entry") as create,
+        patch(
+            "custom_components.assist_canonicalizer.intent_routing.async_get_agent",
+            side_effect=lambda hass, agent_id: SimpleNamespace(available=True),
+        ),
+    ):
+        await flow.async_step_user(values)
+        create.assert_not_called()
+        assert show.call_args.kwargs["errors"] == {
+            "intent_routing_list": "intent_routing_empty",
+            "fallback_agent_id": "intent_routing_fallback",
+        }
+        defaults = show.call_args.kwargs["data_schema"]({})
+        assert defaults["intent_routing_mode"] == "blacklist"
+        assert defaults["intent_routing_allow_exact_match"] is True
+        corrected = {
+            **values,
+            "intent_routing_list": ["CustomIntent"],
+            "fallback_agent_id": "conversation.external",
+        }
+        await flow.async_step_user(corrected)
+        create.assert_called_once_with(title="Assist Canonicalizer", data=corrected)
+
+
+@pytest.mark.asyncio
+async def test_options_validate_effective_routing_settings() -> None:
+    """Validate partial changes against existing data and preserve unrelated options."""
+    entry = MockConfigEntry(
+        domain="assist_canonicalizer",
+        data={
+            "intent_routing_mode": "whitelist",
+            "intent_routing_list": ["CustomIntent"],
+            "fallback_agent_id": "conversation.external",
+        },
+        options={"min_margin": 0.1},
+    )
+    flow = AssistCanonicalizerOptionsFlow(entry)
+    flow.hass = MagicMock()
+    with (
+        patch.object(flow, "async_show_form") as show,
+        patch.object(flow, "async_create_entry") as create,
+        patch(
+            "custom_components.assist_canonicalizer.intent_routing.async_get_agent",
+            side_effect=lambda hass, agent_id: SimpleNamespace(available=True),
+        ),
+    ):
+        await flow.async_step_init({"intent_routing_list": []})
+        assert show.call_args.kwargs["errors"] == {"intent_routing_list": "intent_routing_empty"}
+        await flow.async_step_init({"fallback_agent_id": entry.entry_id})
+        assert show.call_args.kwargs["errors"] == {"fallback_agent_id": "intent_routing_fallback"}
+        create.assert_not_called()
+        await flow.async_step_init({"intent_routing_allow_exact_match": True})
+        create.assert_called_once_with(
+            title="", data={"min_margin": 0.1, "intent_routing_allow_exact_match": True}
+        )
 
 
 @pytest.mark.asyncio

@@ -33,6 +33,11 @@ from .const import (
 )
 from .ha_compat import vol
 from .indexer import CanonicalIndex
+from .intent_routing import (
+    agent_belongs_to_entry,
+    is_external_routing_agent,
+    resolve_entry_intent_routing_policy,
+)
 from .normalization import normalize_text
 from .preparation import async_prepare_language_caches
 from .ranking import ConfidenceGatePayload, RankedCandidate, evaluate_confidence_gates
@@ -359,8 +364,14 @@ async def _handle_set_fallback_agent(hass: HomeAssistant, call: ServiceCall) -> 
         agent = None
     if agent is None:
         raise HomeAssistantError(f"Conversation agent '{agent_id}' is not available")
-    if _agent_belongs_to_entry(agent, entry.entry_id):
+    if agent_belongs_to_entry(agent, entry.entry_id):
         raise HomeAssistantError("Assist Canonicalizer cannot use itself as the fallback agent")
+    if resolve_entry_intent_routing_policy(entry).enabled and not is_external_routing_agent(
+        hass, agent_id, agent
+    ):
+        raise HomeAssistantError(
+            "Intent routing requires an available fallback agent other than Home Assistant"
+        )
 
     previous_agent_id = _configured_fallback_agent_id(entry)
     options = dict(getattr(entry, "options", {}) or {})
@@ -608,14 +619,6 @@ def _runtime_entry_from_hass(
             entry = entry_data.get("entry")
             return runtime, entry if entry is not None else None
     raise HomeAssistantError("Assist Canonicalizer is not loaded")
-
-
-def _agent_belongs_to_entry(agent: object, entry_id: str) -> bool:
-    """Return whether a conversation agent belongs to the canonicalizer entry."""
-    registry_entry = getattr(agent, "registry_entry", None)
-    return getattr(agent, "unique_id", None) == f"{entry_id}-conversation" or (
-        registry_entry is not None and getattr(registry_entry, "config_entry_id", None) == entry_id
-    )
 
 
 def _configured_fallback_agent_id(entry: ConfigEntry) -> str:

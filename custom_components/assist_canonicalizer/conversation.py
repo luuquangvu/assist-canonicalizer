@@ -45,6 +45,11 @@ from .const import (
     FallbackReason,
 )
 from .indexer import CanonicalIndex
+from .intent_routing import (
+    IntentRoutingPolicy,
+    is_valid_routing_fallback,
+    resolve_entry_intent_routing_policy,
+)
 from .normalization import normalize_text
 from .preparation import async_prepare_language_caches
 from .ranking import (
@@ -54,8 +59,10 @@ from .ranking import (
     match_hotword_prefix,
 )
 from .recognition import (
+    RecognitionKind,
     RecognitionObservation,
     async_observe_delegated_text,
+    async_strict_intent_names,
     metadata_matches_observation,
 )
 from .rehydration import get_wildcard_rehydration
@@ -73,6 +80,26 @@ _LOGGER = logging.getLogger(__name__)
 
 _ASYNC_CONVERSE_PARAMETERS = frozenset(inspect.signature(conversation.async_converse).parameters)
 type ChatLogDelta = dict[str, object]
+
+
+class _IntentRoutingBypassError(Exception):
+    """Stop all local attempts, including divergent selection and recovery."""
+
+
+@dataclass(frozen=True, slots=True)
+class _RequestRouting:
+    """Keep the policy, its destination and recognition evidence together."""
+
+    policy: IntentRoutingPolicy
+    fallback_agent_id: str
+    original: RecognitionObservation
+    exact_intents: frozenset[str]
+
+    def check(self, observation: RecognitionObservation) -> None:
+        """Check every intent HA could execute, including later target retries."""
+        for name in observation.intent_names:
+            if self.policy.should_bypass(name, exact_match=name in self.exact_intents):
+                raise _IntentRoutingBypassError(name)
 
 
 @runtime_checkable
@@ -455,17 +482,79 @@ class AssistCanonicalizerConversationEntity(
             )
             return await self._delegate_text(hotword_stripped_text, user_input, primary=False)
 
-        if shortcut_result := await self._async_try_assist_pipeline_shortcut(user_input):
+        policy = resolve_entry_intent_routing_policy(self._entry)
+        routing = None
+        if policy.enabled:
+            # Options can change while recognition is awaiting Home Assistant.
+            fallback_agent_id = self._fallback_agent_id(HOME_ASSISTANT_AGENT)
+            original = await async_observe_delegated_text(
+                self.hass,
+                user_input,
+                user_input.text,
+                include_alternatives=True,
+            )
+            exact_intents: frozenset[str] = frozenset()
+            if (
+                policy.allow_exact_match
+                and original.executable
+                and any(
+                    policy.should_bypass(name, exact_match=False) for name in original.intent_names
+                )
+            ):
+                strict = await async_strict_intent_names(self.hass, user_input)
+                exact_intents = strict.intersection(original.intent_names)
+            routing = _RequestRouting(policy, fallback_agent_id, original, exact_intents)
+
+        try:
+            result = await self._async_try_local(user_input, routing)
+        except _IntentRoutingBypassError as bypass:
+            self._runtime.update_diagnostics(
+                last_fallback_reason=FallbackReason.INTENT_ROUTING_BYPASS,
+                execution_result="intent_routing_bypass",
+                recognition_intent=str(bypass),
+            )
+        else:
+            if result is not None:
+                return result
+
+        # Keep fallback outside the local execution error handler: a failing
+        # fallback must never be invoked twice or retried through HA.
+        if routing is None:
+            return await self._delegate_raw_text(user_input)
+        try:
+            if not is_valid_routing_fallback(self.hass, self._entry, routing.fallback_agent_id):
+                message = "Intent routing requires a separate, available fallback agent"
+                self._runtime.update_diagnostics(last_error=message)
+                return self._error_result(user_input, message)
+            return await self._async_converse_with_agent(
+                user_input.text, user_input, routing.fallback_agent_id
+            )
+        except Exception as err:
+            self._runtime.update_diagnostics(last_error=str(err))
+            return self._error_result(user_input, str(err))
+
+    async def _async_try_local(
+        self, user_input: ConversationInput, routing: _RequestRouting | None
+    ) -> ConversationResult | None:
+        """Try local paths only when the delegated intent can be checked."""
+        if routing is not None:
+            routing.check(routing.original)
+        # HA may dispatch a gazetteer intent on a miss or unmatched target.
+        if (
+            routing is None
+            or routing.original.executable
+            or routing.original.kind is RecognitionKind.SENTENCE_TRIGGER
+        ) and (shortcut_result := await self._async_try_assist_pipeline_shortcut(user_input)):
             return shortcut_result
 
         language = normalize_language(user_input.language)
         index = await self._async_request_index(language)
         if index is None:
-            return await self._delegate_raw_text(user_input)
+            return None
 
         ranked_request = await self._async_rank_request(user_input, language, index)
         if ranked_request is None:
-            return await self._delegate_raw_text(user_input)
+            return None
 
         if ranked_request.decision.accepted_candidate is None:
             self._runtime.update_diagnostics(
@@ -474,9 +563,9 @@ class AssistCanonicalizerConversationEntity(
                 ),
                 execution_result="raw_fallback",
             )
-            return await self._delegate_raw_text(user_input)
+            return None
 
-        return await self._async_execute_ranked_request(ranked_request, user_input)
+        return await self._async_execute_ranked_request(ranked_request, user_input, routing)
 
     async def _async_request_index(self, language: str) -> CanonicalIndex | None:
         """Return the request index and record acquisition failures."""
@@ -521,7 +610,8 @@ class AssistCanonicalizerConversationEntity(
         self,
         ranked_request: _RankedRequest,
         user_input: ConversationInput,
-    ) -> ConversationResult:
+        routing: _RequestRouting | None,
+    ) -> ConversationResult | None:
         """Execute an accepted request and preserve raw fallback on unexpected errors."""
         try:
             return await self._async_execute_accepted_candidates(
@@ -530,7 +620,10 @@ class AssistCanonicalizerConversationEntity(
                 user_input,
                 ranked_request.min_confidence,
                 ranked_request.min_margin,
+                routing,
             )
+        except _IntentRoutingBypassError:
+            raise
         except Exception as err:
             _LOGGER.warning(
                 "Unexpected error while executing canonical candidates; "
@@ -541,7 +634,7 @@ class AssistCanonicalizerConversationEntity(
                 last_fallback_reason=FallbackReason.UNEXPECTED_EXCEPTION,
                 last_error=str(err),
             )
-            return await self._delegate_raw_text(user_input)
+            return None
 
     async def _async_load_or_rebuild_index(
         self, language: str, index: CanonicalIndex | None
@@ -607,7 +700,8 @@ class AssistCanonicalizerConversationEntity(
         user_input: ConversationInput,
         min_confidence: float,
         min_margin: float,
-    ) -> ConversationResult:
+        routing: _RequestRouting | None,
+    ) -> ConversationResult | None:
         """Preflight, execute, and recover gate-accepted candidates."""
         delegation_texts: dict[RankedCandidate, str | None] = {}
         preflight = await self._async_preflight_ranked_candidates(
@@ -617,13 +711,14 @@ class AssistCanonicalizerConversationEntity(
             min_margin,
             initial_decision=decision,
             delegation_texts=delegation_texts,
+            routing=routing,
         )
         if preflight is None:
             self._runtime.update_diagnostics(
                 last_fallback_reason=FallbackReason.VALIDATION_FAILED,
                 execution_result="raw_fallback",
             )
-            return await self._delegate_raw_text(user_input)
+            return None
 
         selected = preflight.ranked_candidate
         delegated_text = preflight.delegated_text
@@ -650,6 +745,7 @@ class AssistCanonicalizerConversationEntity(
             user_input,
             preflight,
             delegation_texts,
+            routing,
         )
         if recovery_result is not None:
             return recovery_result
@@ -658,7 +754,7 @@ class AssistCanonicalizerConversationEntity(
             last_fallback_reason=FallbackReason.VALIDATION_FAILED,
             execution_result=error_code or "candidate_execution_failed",
         )
-        return await self._delegate_raw_text(user_input)
+        return None
 
     async def _async_attempt_execution_recovery(
         self,
@@ -671,6 +767,7 @@ class AssistCanonicalizerConversationEntity(
         user_input: ConversationInput,
         preflight: _PreflightSelection,
         delegation_texts: dict[RankedCandidate, str | None],
+        routing: _RequestRouting | None,
     ) -> ConversationResult | None:
         """Execute one re-gated recovery candidate, returning only a success result."""
         recovery = await self._async_ranked_recovery_candidate(
@@ -683,6 +780,7 @@ class AssistCanonicalizerConversationEntity(
             user_input,
             excluded_delegated_keys=preflight.attempted_text_keys,
             delegation_texts=delegation_texts,
+            routing=routing,
         )
         if recovery is None:
             return None
@@ -694,6 +792,8 @@ class AssistCanonicalizerConversationEntity(
             preflight.attempt_count + 1,
         )
         self._runtime.update_diagnostics(recovery_used=True)
+        if routing is not None:
+            routing.check(recovery_observation)
         recovery_result = await self._async_execute_ranked_candidate(
             recovery_candidate,
             user_input,
@@ -833,6 +933,7 @@ class AssistCanonicalizerConversationEntity(
         *,
         initial_decision: ConfidenceGateDecision | None = None,
         delegation_texts: dict[RankedCandidate, str | None] | None = None,
+        routing: _RequestRouting | None = None,
     ) -> _PreflightSelection | None:
         """Return a distinct, fully re-gated, live-valid delegated text.
 
@@ -860,6 +961,7 @@ class AssistCanonicalizerConversationEntity(
                 attempt.decision,
                 state.attempted_texts,
                 user_input,
+                routing,
             )
             if selection is not None:
                 return selection
@@ -898,6 +1000,19 @@ class AssistCanonicalizerConversationEntity(
         self._runtime.update_diagnostics(confidence_gate=decision.as_json_dict())
         return decision
 
+    async def _async_observe_candidate_text(
+        self,
+        user_input: ConversationInput,
+        text: str,
+        routing: _RequestRouting | None,
+    ) -> RecognitionObservation:
+        """Recognize again because sentences can reload during ranking or execution."""
+        if routing is None:
+            return await async_observe_delegated_text(self.hass, user_input, text)
+        return await async_observe_delegated_text(
+            self.hass, user_input, text, include_alternatives=True
+        )
+
     async def _async_observe_preflight_candidate(
         self,
         selected: RankedCandidate,
@@ -905,6 +1020,7 @@ class AssistCanonicalizerConversationEntity(
         decision: ConfidenceGateDecision,
         attempted_texts: set[str],
         user_input: ConversationInput,
+        routing: _RequestRouting | None,
     ) -> tuple[_PreflightSelection | None, _PreflightSelection | None]:
         """Observe one delegated text and classify the executable outcome.
 
@@ -913,11 +1029,7 @@ class AssistCanonicalizerConversationEntity(
         parse whose intent diverges from candidate metadata, and
         ``(None, None)`` when the text is not executable.
         """
-        observation = await async_observe_delegated_text(
-            self.hass,
-            user_input,
-            delegated_text,
-        )
+        observation = await self._async_observe_candidate_text(user_input, delegated_text, routing)
         self._record_recognition_diagnostics(
             selected,
             delegated_text,
@@ -925,6 +1037,8 @@ class AssistCanonicalizerConversationEntity(
             len(attempted_texts),
         )
         if observation.executable:
+            if routing is not None:
+                routing.check(observation)
             selection = _PreflightSelection(
                 ranked_candidate=selected,
                 delegated_text=delegated_text,
@@ -1082,12 +1196,7 @@ class AssistCanonicalizerConversationEntity(
         return execution_result
 
     async def _delegate_raw_text(self, user_input: ConversationInput) -> ConversationResult:
-        """Send untouched user text to the configured fallback conversation agent.
-
-        This boundary must remain reachable after every unsuccessful local path,
-        including handler errors and delegate exceptions. The configured agent may be
-        an LLM and must not be bypassed based on assumptions about local side effects.
-        """
+        """Send untouched text to the current fallback when intent routing is disabled."""
         return await self._delegate_text(user_input.text, user_input, primary=False)
 
     async def _async_error_allows_candidate_recovery(
@@ -1126,6 +1235,7 @@ class AssistCanonicalizerConversationEntity(
         *,
         excluded_delegated_keys: frozenset[str] = frozenset(),
         delegation_texts: dict[RankedCandidate, str | None] | None = None,
+        routing: _RequestRouting | None = None,
     ) -> tuple[RankedCandidate, str, RecognitionObservation] | None:
         """Return at most one fully re-gated, error-compatible recovery candidate."""
         if not await self._async_error_allows_candidate_recovery(
@@ -1150,11 +1260,7 @@ class AssistCanonicalizerConversationEntity(
         if selected_pair is None:
             return None
         candidate, candidate_text = selected_pair
-        observation = await async_observe_delegated_text(
-            self.hass,
-            user_input,
-            candidate_text,
-        )
+        observation = await self._async_observe_candidate_text(user_input, candidate_text, routing)
         if not observation.executable:
             return None
         return candidate, candidate_text, observation
@@ -1239,6 +1345,12 @@ class AssistCanonicalizerConversationEntity(
         agent_id = (
             HOME_ASSISTANT_AGENT if primary else self._fallback_agent_id(HOME_ASSISTANT_AGENT)
         )
+        return await self._async_converse_with_agent(text, user_input, agent_id)
+
+    async def _async_converse_with_agent(
+        self, text: str, user_input: ConversationInput, agent_id: str
+    ) -> ConversationResult:
+        """Forward the conversation context to the already selected agent."""
         optional_arguments = {
             argument: getattr(user_input, argument, None)
             for argument in CONVERSATION_INPUT_OPTIONAL_FIELDS

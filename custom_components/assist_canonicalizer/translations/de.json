@@ -10,12 +10,24 @@
           "min_margin": "Basis-Konfidenzmarge",
           "enable_hotword": "Hotword-Bypass aktivieren",
           "hotword": "Benutzerdefiniertes Hotword",
-          "hotword_min_confidence": "Hotword-Übereinstimmungszuverlässigkeit"
+          "hotword_min_confidence": "Hotword-Übereinstimmungszuverlässigkeit",
+          "intent_routing_mode": "Intent-Weiterleitung",
+          "intent_routing_list": "Ausgewählte Intents",
+          "intent_routing_allow_exact_match": "Exakte Treffer lokal zulassen"
+        },
+        "data_description": {
+          "intent_routing_mode": "Deaktivieren Sie prefer_local_intents in Ihrer Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
+          "intent_routing_list": "Die Sperrliste leitet ausgewählte Intents an den Fallback-Agenten weiter, die Positivliste alle anderen.",
+          "intent_routing_allow_exact_match": "Anfragen lokal verarbeiten, wenn Home Assistant den Originaltext vor jeder Korrektur exakt erkennt."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Es ist nur eine einzige Instanz von Assist Canonicalizer zulässig."
+    },
+    "error": {
+      "intent_routing_empty": "Wählen Sie mindestens einen Intent aus.",
+      "intent_routing_fallback": "Wählen Sie einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer aus."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Basis-Konfidenzmarge",
           "enable_hotword": "Hotword-Bypass aktivieren",
           "hotword": "Benutzerdefiniertes Hotword",
-          "hotword_min_confidence": "Hotword-Übereinstimmungszuverlässigkeit"
+          "hotword_min_confidence": "Hotword-Übereinstimmungszuverlässigkeit",
+          "intent_routing_mode": "Intent-Weiterleitung",
+          "intent_routing_list": "Ausgewählte Intents",
+          "intent_routing_allow_exact_match": "Exakte Treffer lokal zulassen"
+        },
+        "data_description": {
+          "intent_routing_mode": "Deaktivieren Sie prefer_local_intents in Ihrer Assist-Pipeline, damit Anfragen Assist Canonicalizer erreichen.",
+          "intent_routing_list": "Die Sperrliste leitet ausgewählte Intents an den Fallback-Agenten weiter, die Positivliste alle anderen.",
+          "intent_routing_allow_exact_match": "Anfragen lokal verarbeiten, wenn Home Assistant den Originaltext vor jeder Korrektur exakt erkennt."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Wählen Sie mindestens einen Intent aus.",
+      "intent_routing_fallback": "Wählen Sie einen verfügbaren Fallback-Agenten außer Home Assistant und Assist Canonicalizer aus."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Deaktiviert",
+        "blacklist": "Sperrliste",
+        "whitelist": "Positivliste"
       }
     }
   },

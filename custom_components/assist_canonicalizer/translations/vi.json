@@ -10,12 +10,24 @@
           "min_margin": "Chênh lệch độ tin cậy cơ sở",
           "enable_hotword": "Bật bỏ qua bằng từ khóa nóng",
           "hotword": "Từ khóa nóng tùy chỉnh",
-          "hotword_min_confidence": "Độ tin cậy khớp từ khóa nóng"
+          "hotword_min_confidence": "Độ tin cậy khớp từ khóa nóng",
+          "intent_routing_mode": "Định tuyến ý định",
+          "intent_routing_list": "Ý định đã chọn",
+          "intent_routing_allow_exact_match": "Cho phép xử lý cục bộ khi khớp chính xác"
+        },
+        "data_description": {
+          "intent_routing_mode": "Tắt prefer_local_intents trong quy trình Assist để yêu cầu đến được Assist Canonicalizer.",
+          "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến tác nhân dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến tác nhân đó.",
+          "intent_routing_allow_exact_match": "Xử lý yêu cầu cục bộ nếu Home Assistant nhận diện chính xác văn bản gốc trước khi chỉnh sửa."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Chỉ cho phép cấu hình một thực thể Assist Canonicalizer duy nhất."
+    },
+    "error": {
+      "intent_routing_empty": "Chọn ít nhất một ý định.",
+      "intent_routing_fallback": "Chọn một tác nhân dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
     }
   },
   "options": {
@@ -29,8 +41,29 @@
           "min_margin": "Chênh lệch độ tin cậy cơ sở",
           "enable_hotword": "Bật bỏ qua bằng từ khóa nóng",
           "hotword": "Từ khóa nóng tùy chỉnh",
-          "hotword_min_confidence": "Độ tin cậy khớp từ khóa nóng"
+          "hotword_min_confidence": "Độ tin cậy khớp từ khóa nóng",
+          "intent_routing_mode": "Định tuyến ý định",
+          "intent_routing_list": "Ý định đã chọn",
+          "intent_routing_allow_exact_match": "Cho phép xử lý cục bộ khi khớp chính xác"
+        },
+        "data_description": {
+          "intent_routing_mode": "Tắt prefer_local_intents trong quy trình Assist để yêu cầu đến được Assist Canonicalizer.",
+          "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến tác nhân dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến tác nhân đó.",
+          "intent_routing_allow_exact_match": "Xử lý yêu cầu cục bộ nếu Home Assistant nhận diện chính xác văn bản gốc trước khi chỉnh sửa."
         }
+      }
+    },
+    "error": {
+      "intent_routing_empty": "Chọn ít nhất một ý định.",
+      "intent_routing_fallback": "Chọn một tác nhân dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
+    }
+  },
+  "selector": {
+    "intent_routing_mode": {
+      "options": {
+        "disabled": "Tắt",
+        "blacklist": "Danh sách chặn",
+        "whitelist": "Danh sách cho phép"
       }
     }
   },

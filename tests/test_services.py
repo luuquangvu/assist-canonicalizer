@@ -6,6 +6,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.conversation.const import HOME_ASSISTANT_AGENT
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 
@@ -217,6 +218,39 @@ async def test_set_fallback_agent_service_rejects_invalid_targets(
             cast(ServiceCall, MockServiceCall({AttributeName.AGENT_ID: agent_id})),
         )
 
+    hass.config_entries.async_update_entry.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("agent_id", "agent"),
+    [
+        (HOME_ASSISTANT_AGENT, MagicMock(available=True)),
+        ("default_alias", MagicMock(entity_id=HOME_ASSISTANT_AGENT, available=True)),
+        ("conversation.offline", MagicMock(available=False)),
+    ],
+)
+async def test_set_fallback_agent_respects_active_routing(agent_id: str, agent: object) -> None:
+    """Prevent service calls from invalidating a routing policy enabled in options."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="mock_entry_id",
+        data={ConfigKey.FALLBACK_AGENT_ID: "conversation.external"},
+        options={
+            ConfigKey.INTENT_ROUTING_MODE: "whitelist",
+            ConfigKey.INTENT_ROUTING_LIST: ["HassTurnOn"],
+        },
+    )
+    hass = MockHass(CanonicalizerRuntime(), entry)
+    service_hass = _as_hass(hass)
+    call = cast(ServiceCall, MockServiceCall({AttributeName.AGENT_ID: agent_id}))
+    with (
+        patch(
+            "custom_components.assist_canonicalizer.services.async_get_agent", return_value=agent
+        ),
+        pytest.raises(HomeAssistantError, match="Intent routing requires"),
+    ):
+        await _handle_set_fallback_agent(service_hass, call)
     hass.config_entries.async_update_entry.assert_not_called()
 
 

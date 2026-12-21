@@ -51,6 +51,14 @@ class RecognitionObservation:
     forwarded_context: tuple[str, ...] = ()
     latency_ms: float = 0.0
     error_category: str | None = None
+    additional_intent_names: tuple[str, ...] = ()
+
+    @property
+    def intent_names(self) -> tuple[str, ...]:
+        """Return every named parse in the order Home Assistant may try them."""
+        if self.intent_name is None:
+            return ()
+        return (self.intent_name, *self.additional_intent_names)
 
     @property
     def executable(self) -> bool:
@@ -81,6 +89,8 @@ async def async_observe_delegated_text(
     hass: HomeAssistant,
     user_input: ConversationInput,
     delegated_text: str,
+    *,
+    include_alternatives: bool = False,
 ) -> RecognitionObservation:
     """Recognize delegated text without invoking a trigger or intent handler."""
     started_at = time.monotonic()
@@ -101,18 +111,77 @@ async def async_observe_delegated_text(
                 forwarded_context=forwarded_context,
                 latency_ms=elapsed_ms(started_at),
             )
-        result = await recognize_intent_call(recognition_input)
+        results = await recognize_intent_call(recognition_input, False)
+        return _observe_results(results, started_at, forwarded_context, include_alternatives)
     except Exception:
         return _error_observation(started_at, forwarded_context, "recognition_failed")
 
-    if result is None:
+
+async def async_strict_intent_names(
+    hass: HomeAssistant, user_input: ConversationInput
+) -> frozenset[str]:
+    """Confirm original intents only after a normal parse has ruled out triggers.
+
+    HA caches a strict miss by input, which can hide relaxed results if this
+    call runs first. Failure to confirm never grants an exception.
+    """
+    calls = _recognition_calls_or_error(hass)
+    if isinstance(calls, str):
+        return frozenset()
+    _, recognize_intent = calls
+    recognition_input = copy(user_input)
+    recognition_input.agent_id = HOME_ASSISTANT_AGENT
+    try:
+        results = await recognize_intent(recognition_input, True)
+        names: set[str] = set()
+        for item in results:
+            name = getattr(getattr(item, "intent", None), "name", None)
+            if isinstance(name, str) and name and not _has_unmatched(item):
+                names.add(name)
+        return frozenset(names)
+    except Exception:
+        return frozenset()
+
+
+def _has_unmatched(result: object) -> bool:
+    """Check both HA's unmatched mapping and HassIL's ordered entities."""
+    return bool(
+        getattr(result, "unmatched_entities", None)
+        or getattr(result, "unmatched_entities_list", None)
+    )
+
+
+def _observe_results(
+    results: list[object],
+    started_at: float,
+    forwarded_context: tuple[str, ...],
+    include_alternatives: bool,
+) -> RecognitionObservation:
+    """Keep first-result diagnostics and names HA may try after target failures."""
+    if not results:
         return RecognitionObservation(
             kind=RecognitionKind.NO_MATCH,
             forwarded_context=forwarded_context,
             latency_ms=elapsed_ms(started_at),
         )
 
-    return _observation_from_result(result, started_at, forwarded_context)
+    if not include_alternatives or len(results) == 1:
+        return _observation_from_result(results[0], started_at, forwarded_context, ())
+    additional: list[str] = []
+    for item in results[1:]:
+        name = getattr(getattr(item, "intent", None), "name", None)
+        if not isinstance(name, str) or not name:
+            return _error_observation(started_at, forwarded_context, "invalid_result")
+        if not _has_unmatched(item):
+            additional.append(name)
+    return _observation_from_result(results[0], started_at, forwarded_context, tuple(additional))
+
+
+async def _await_recognition(result: object, method: str) -> object:
+    """Validate the return type of a dynamically discovered recognition method."""
+    if not inspect.isawaitable(result):
+        raise TypeError(f"{method} returned a non-awaitable result")
+    return await result
 
 
 def _recognition_calls_or_error(
@@ -120,7 +189,7 @@ def _recognition_calls_or_error(
 ) -> (
     tuple[
         Callable[[ConversationInput], Awaitable[object]],
-        Callable[[ConversationInput], Awaitable[object]],
+        Callable[[ConversationInput, bool], Awaitable[list[object]]],
     ]
     | str
 ):
@@ -145,22 +214,23 @@ def _recognition_calls_or_error(
 
     async def call_recognize_trigger(user_input: ConversationInput) -> object:
         """Call the dynamically discovered sentence-trigger recognizer."""
-        result = recognize_trigger(user_input)
-        if not inspect.isawaitable(result):
-            raise TypeError("async_recognize_sentence_trigger returned a non-awaitable result")
-        return await result
+        return await _await_recognition(
+            recognize_trigger(user_input), "async_recognize_sentence_trigger"
+        )
 
-    async def call_recognize_intent(user_input: ConversationInput) -> object:
+    async def call_recognize_intent(user_input: ConversationInput, strict: bool) -> list[object]:
         """Call the dynamically discovered intent recognizer."""
-        result = recognize_intent(user_input)
-        if not inspect.isawaitable(result):
-            raise TypeError(f"{intent_recognizer_name} returned a non-awaitable result")
-        recognized = await result
+        result = (
+            recognize_intent(user_input, strict_intents_only=True)
+            if strict
+            else recognize_intent(user_input)
+        )
+        recognized = await _await_recognition(result, intent_recognizer_name)
         if not intent_recognizer_returns_list:
-            return recognized
+            return [] if recognized is None else [recognized]
         if not isinstance(recognized, list):
             raise TypeError(f"{intent_recognizer_name} returned a non-list result")
-        return recognized[0] if recognized else None
+        return recognized
 
     return call_recognize_trigger, call_recognize_intent
 
@@ -169,6 +239,7 @@ def _observation_from_result(
     result: object,
     started_at: float,
     forwarded_context: tuple[str, ...],
+    additional_intent_names: tuple[str, ...],
 ) -> RecognitionObservation:
     """Build a bounded observation from one successful intent recognition result."""
     unmatched = tuple(
@@ -194,8 +265,11 @@ def _observation_from_result(
             slot_items.append((name, _bounded_serializable_value(getattr(entity, "value", None))))
     slots = tuple(sorted(slot_items, key=lambda item: item[0]))
     return RecognitionObservation(
-        kind=(RecognitionKind.UNMATCHED_TARGET if unmatched else RecognitionKind.INTENT),
+        kind=(
+            RecognitionKind.UNMATCHED_TARGET if _has_unmatched(result) else RecognitionKind.INTENT
+        ),
         intent_name=intent_name,
+        additional_intent_names=additional_intent_names,
         slots=slots,
         unmatched_entities=unmatched,
         required_context=required_context,
