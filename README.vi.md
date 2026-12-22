@@ -11,7 +11,7 @@
 
 **[🇺🇸 English](README.md) | 🇻🇳 Tiếng Việt**
 
-**Assist Canonicalizer** cải thiện khả năng nhận diện ý định (intent) của Home Assistant Assist bằng cách ánh xạ yêu cầu ngôn ngữ tự nhiên sang câu lệnh ý định chuẩn (canonical intent sentence) trước khi gửi tới tác nhân hội thoại mặc định. Bộ tích hợp hoạt động như một tác nhân hội thoại của Home Assistant và sử dụng cơ chế xếp hạng từ vựng đa tín hiệu (multi-signal lexical ranking) ngay trên hệ thống của bạn. Quy trình ánh xạ câu lệnh chuẩn (canonicalization) chạy cục bộ, không cần LLM hay dịch vụ bên ngoài.
+**Assist Canonicalizer** cải thiện khả năng nhận diện ý định (intent) của Home Assistant Assist bằng cách ánh xạ yêu cầu ngôn ngữ tự nhiên sang câu lệnh ý định chuẩn (canonical intent sentence) trước khi gửi tới nhân viên hội thoại mặc định. Bộ tích hợp hoạt động như một nhân viên hội thoại của Home Assistant và sử dụng cơ chế xếp hạng từ vựng đa tín hiệu (multi-signal lexical ranking) ngay trên hệ thống của bạn. Quy trình ánh xạ câu lệnh chuẩn (canonicalization) chạy cục bộ, không cần LLM hay dịch vụ bên ngoài.
 
 Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo nhiều cách. Thứ tự từ, từ đệm, bí danh hoặc lỗi chuyển giọng nói thành văn bản đều có thể ảnh hưởng đến kết quả. Assist Canonicalizer xử lý các biến thể này, còn Home Assistant vẫn đảm nhiệm bước nhận diện ý định và thực thi cuối cùng.
 
@@ -30,7 +30,7 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
   - [Định tuyến ý định](#định-tuyến-ý-định)
   - [Cách hoạt động](#cách-hoạt-động)
   - [Kết quả đo kiểm](#kết-quả-đo-kiểm)
-  - [Các hành động trong Công cụ nhà phát triển](#các-hành-động-trong-công-cụ-nhà-phát-triển)
+  - [Các hành động trong Công cụ](#các-hành-động-trong-công-cụ)
     - [Đặt tác nhân dự phòng](#đặt-tác-nhân-dự-phòng)
     - [Thử nghiệm so khớp](#thử-nghiệm-so-khớp)
     - [Xây dựng lại chỉ mục](#xây-dựng-lại-chỉ-mục)
@@ -51,14 +51,14 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
 
 ## Tính năng nổi bật
 
-- **Tác nhân hội thoại của Home Assistant**: Tích hợp trực tiếp vào Assist như một tác nhân hội thoại. Bộ tích hợp chuẩn hóa yêu cầu đầu vào rồi chuyển câu lệnh đã chọn qua luồng hội thoại tiêu chuẩn của Home Assistant.
+- **Nhân viên hội thoại của Home Assistant**: Tích hợp trực tiếp vào Assist như một nhân viên hội thoại. Bộ tích hợp chuẩn hóa yêu cầu đầu vào rồi chuyển câu lệnh đã chọn qua luồng hội thoại tiêu chuẩn của Home Assistant.
 - **Bộ xếp hạng từ vựng đa tín hiệu (Multi-Signal Lexical Ranking Engine)**: Chấm điểm ứng viên bằng bốn tín hiệu bổ trợ: **so khớp mờ RapidFuzz (RapidFuzz fuzzy matching)**, **độ tương đồng Jaccard cho n-gram ký tự (character n-gram Jaccard similarity)**, **truy xuất xác suất BM25 (BM25 probabilistic retrieval)** và **so khớp hành động theo ý định (intent action matching)**. Việc kết hợp các tín hiệu giúp kết quả xếp hạng ổn định hơn so với chỉ dựa vào một điểm số.
 - **Tự động xây dựng chỉ mục ứng viên (Automatic Candidate Index Building)**: Tạo chỉ mục riêng cho từng ngôn ngữ từ các nguồn Home Assistant được hỗ trợ: ý định tích hợp sẵn, tệp YAML chứa mẫu câu tùy chỉnh, tên và bí danh thực thể, sổ đăng ký khu vực và tầng, cùng các giá trị tham số (slot) được mở rộng động.
 - **Lưu ứng viên trên ổ đĩa (On-Disk Candidate Persistence)**: Lưu danh sách ứng viên chuẩn trong hệ thống lưu trữ của Home Assistant. Các lần xây dựng sau có thể dùng lại danh sách này thay vì phân tích lại toàn bộ mẫu câu và tệp YAML.
 - **Bộ lọc độ tin cậy có thể cấu hình (Configurable Confidence Gates)**: Điều chỉnh việc chấp nhận kết quả qua hai ngưỡng **Độ tin cậy tối thiểu (Minimum Match Confidence)** và **Khoảng cách độ tin cậy cơ sở (Base Confidence Margin)**. Kết quả khớp từ vựng chính xác và các chính sách có bằng chứng mạnh khác có thể giảm khoảng cách yêu cầu. Nếu không có chính sách nới lỏng phù hợp, các hành động cạnh tranh, kể cả hành động đối nghịch đã biết, phải đạt mức chênh lệch đầy đủ theo cấu hình.
-- **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)**: Tùy chọn chỉ định từ khóa hoặc tiền tố đàm thoại (ví dụ `"Em gái"`). Khi gặp câu hỏi khó, yêu cầu phức tạp hoặc đàm thoại mở, tính năng này giúp ngăn hệ thống xếp hạng nhận diện sai lệch thành các lệnh nhà thông minh ngoài ý muốn, tự động cắt bỏ tiền tố từ khóa nóng và chuyển câu lệnh sạch tới tác nhân hội thoại dự phòng đã cấu hình (chẳng hạn như tác nhân LLM).
+- **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)**: Tùy chọn chỉ định từ khóa hoặc tiền tố đàm thoại (ví dụ `"Em gái"`). Khi gặp câu hỏi khó, yêu cầu phức tạp hoặc đàm thoại mở, tính năng này giúp ngăn hệ thống xếp hạng nhận diện sai lệch thành các lệnh nhà thông minh ngoài ý muốn, tự động cắt bỏ tiền tố từ khóa nóng và chuyển câu lệnh sạch tới nhân viên hội thoại dự phòng đã cấu hình (chẳng hạn như tác nhân LLM).
 - **Tiền kiểm nhận diện theo trạng thái thực tế và khôi phục có giới hạn (Live Recognition Preflight and Bounded Recovery)**: Xác minh câu lệnh chuẩn bằng bộ nhận diện ý định tích hợp sẵn của Home Assistant trước khi thực thi. Hệ thống thử tối đa ba ứng viên có độ tin cậy cao trước khi chuyển sang dự phòng, đồng thời cho phép một lần khôi phục nếu lệnh bị từ chối trước khi bộ xử lý ý định chạy.
-- **Hành động dành cho nhà phát triển**: Sáu hành động `set_fallback_agent`, `test_match`, `rebuild_index`, `clear_index`, `diagnostics` và `dump_candidates` cho phép thay đổi tuyến dự phòng, xem điểm xếp hạng, thông tin chỉ mục, dữ liệu chẩn đoán và quản lý vòng đời chỉ mục ngay trong bảng Hành động của Home Assistant.
+- **Các hành động trong Công cụ**: Sáu hành động `set_fallback_agent`, `test_match`, `rebuild_index`, `clear_index`, `diagnostics` và `dump_candidates` cho phép thay đổi tuyến dự phòng, xem điểm xếp hạng, thông tin chỉ mục, dữ liệu chẩn đoán và quản lý vòng đời chỉ mục ngay trong bảng **Hành động** (Actions) của **Công cụ** (Tools) trong Home Assistant.
 - **Chỉ mục riêng theo ngôn ngữ**: Quản lý độc lập chỉ mục cho từng ngôn ngữ và tự động đối chiếu biến thể ngôn ngữ với danh sách Home Assistant hỗ trợ.
 - **Sử dụng tài nguyên có giới hạn (Bounded Resource Use)**: Giới hạn số ứng viên theo ý định và theo lượt xếp hạng, kết hợp tra cứu thưa tại thời điểm truy vấn trên dữ liệu sổ đăng ký (sparse query-time registry lookup). Cách này giúp kiểm soát mức sử dụng bộ nhớ trong khi vẫn đưa tên và bí danh thực thể động vào quá trình so khớp.
 - **Chuẩn hóa cục bộ**: Các bước chuẩn hóa, lập chỉ mục, xếp hạng và kiểm tra khả năng khôi phục đều chạy trong Home Assistant. Bản thân bộ tích hợp không gửi dữ liệu đo từ xa hoặc yêu cầu tới dịch vụ đám mây; việc xử lý bên ngoài, nếu có, phụ thuộc vào tác nhân dự phòng bạn chọn.
@@ -74,7 +74,7 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
 
 [![Mở Assist Canonicalizer trong Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=luuquangvu&repository=assist-canonicalizer&category=integration)
 
-1. Trong Home Assistant, vào **Cài đặt** > **Marketplace**.
+1. Trong Home Assistant, vào **Cài đặt** (Settings) > **Marketplace**.
 2. Tìm kiếm **Assist Canonicalizer** và chọn tiện ích.
 3. Nhấp **Cài đặt (Install)** và xác nhận cài đặt.
 4. Tiện ích được kích hoạt ngay; không cần khởi động lại Home Assistant trên phiên bản 2026.11.0 trở lên.
@@ -101,23 +101,23 @@ Trong thực tế, cùng một yêu cầu có thể được diễn đạt theo 
 
 ## Thiết lập và cấu hình
 
-1. Vào **Cài đặt (Settings)** > **Thiết bị & Dịch vụ (Devices & Services)**.
-2. Chọn **Thêm tích hợp (Add Integration)** và tìm kiếm **Assist Canonicalizer**.
-3. Chọn **Tác nhân hội thoại dự phòng (Fallback Conversation Agent)**. Khi Assist Canonicalizer không thể xử lý yêu cầu một cách an toàn, bộ tích hợp sẽ chuyển nguyên văn yêu cầu tới tác nhân này. Để tăng khả năng khôi phục, hãy chọn một tác nhân có cách diễn giải ngôn ngữ khác, chẳng hạn như tác nhân sử dụng LLM. Tác nhân mặc định của Home Assistant vẫn được hỗ trợ, nhưng có thể gặp lại chính hạn chế đã khiến yêu cầu chuyển sang dự phòng.
+1. Vào **Cài đặt (Settings)** > **Thiết bị & dịch vụ (Devices & services)**.
+2. Chọn **Thêm bộ tích hợp (Add integration)** và tìm kiếm **Assist Canonicalizer**.
+3. Chọn **Nhân viên hội thoại dự phòng (Fallback Conversation agent)**. Khi Assist Canonicalizer không thể xử lý yêu cầu một cách an toàn, bộ tích hợp sẽ chuyển nguyên văn yêu cầu tới tác nhân này. Để tăng khả năng khôi phục, hãy chọn một tác nhân có cách diễn giải ngôn ngữ khác, chẳng hạn như tác nhân sử dụng LLM. Tác nhân mặc định của Home Assistant vẫn được hỗ trợ, nhưng có thể gặp lại chính hạn chế đã khiến yêu cầu chuyển sang dự phòng.
 4. Cấu hình **Độ tin cậy tối thiểu (Minimum Match Confidence)**: Điểm tổng hợp có trọng số của ứng viên phải đạt ngưỡng này mới được chấp nhận. Bạn nên bắt đầu với giá trị mặc định và dùng **Test Match** để xem điểm thực tế trước khi điều chỉnh.
 5. Cấu hình **Khoảng cách độ tin cậy cơ sở (Base Confidence Margin)**: Xác định mức chênh lệch điểm thông thường giữa kết quả cao nhất và lựa chọn phù hợp tiếp theo thuộc ý định khác, giúp tránh thực thi khi câu lệnh còn mơ hồ. Kết quả khớp từ vựng chính xác và các chính sách có bằng chứng mạnh khác có thể giảm hoặc bỏ qua yêu cầu này trước khi hệ thống đánh giá cạnh tranh giữa các hành động. Nếu không có chính sách nới lỏng phù hợp, các hành động cạnh tranh, kể cả cặp đối nghịch như bật và tắt, phải đạt mức chênh lệch đầy đủ theo cấu hình.
-6. _(Tùy chọn)_ Cấu hình **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)**: Bật tính năng và thêm các từ khóa nóng tùy chỉnh (ví dụ `"Em gái"`). Đối với các câu hỏi phức tạp hoặc đàm thoại mở, tiền tố khớp từ khóa nóng ở độ tin cậy cao (mặc định $\ge 0.85$) sẽ ngăn hệ thống phân loại nhầm thành hành động điều khiển thiết bị, cắt bỏ tiền tố và chuyển thẳng câu lệnh tới tác nhân hội thoại dự phòng.
-7. Vào **Cài đặt (Settings)** > **Trợ lý giọng nói (Voice assistants)** và mở pipeline Assist của bạn. Tại mục **Tác nhân hội thoại (Conversation agents)**, chọn **Assist Canonicalizer**.
+6. _(Tùy chọn)_ Cấu hình **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)**: Bật tính năng và thêm các từ khóa nóng tùy chỉnh (ví dụ `"Em gái"`). Đối với các câu hỏi phức tạp hoặc đàm thoại mở, tiền tố khớp từ khóa nóng ở độ tin cậy cao (mặc định $\ge 0.85$) sẽ ngăn hệ thống phân loại nhầm thành hành động điều khiển thiết bị, cắt bỏ tiền tố và chuyển thẳng câu lệnh tới nhân viên hội thoại dự phòng.
+7. Vào **Cài đặt (Settings)** > **Trợ lý giọng nói (Voice assistants)**, mở **Đường ống Assist (Assist pipeline)** của bạn và tại mục **Nhân viên hội thoại (Conversation agent)** chọn **Assist Canonicalizer** từ danh sách tác nhân.
 
 > [!IMPORTANT]
-> Assist Canonicalizer chỉ xử lý câu lệnh sau khi được cấu hình và chọn trong pipeline Assist đang hoạt động.
+> Assist Canonicalizer chỉ xử lý câu lệnh sau khi được cấu hình và chọn trong **Đường ống Assist** đang hoạt động.
 >
 > Hãy bắt đầu với các ngưỡng mặc định và điều chỉnh dựa trên kết quả thực tế. Nếu bộ chuẩn hóa chuyển tiếp dự phòng quá thường xuyên, hãy thử hạ `min_confidence`. Nếu chọn sai ý định, hãy tăng `min_confidence` và `min_margin`.
 
 <!-- -->
 
 > [!TIP]
-> Assist Canonicalizer duy trì các chỉ mục và dữ liệu xếp hạng trong bộ nhớ đệm (RAM) để đảm bảo tốc độ phản hồi gần như tức thì. Do mỗi ngôn ngữ sử dụng một bộ nhớ đệm độc lập, mức chiếm dụng RAM sẽ tăng theo số lượng ngôn ngữ được cấu hình trong các pipeline Assist. Để tối ưu tài nguyên hệ thống, bạn chỉ nên thiết lập những ngôn ngữ thực sự có nhu cầu sử dụng.
+> Assist Canonicalizer duy trì các chỉ mục và dữ liệu xếp hạng trong bộ nhớ đệm (RAM) để đảm bảo tốc độ phản hồi gần như tức thì. Do mỗi ngôn ngữ sử dụng một bộ nhớ đệm độc lập, mức chiếm dụng RAM sẽ tăng theo số lượng ngôn ngữ được cấu hình trong các **Đường ống Assist**. Để tối ưu tài nguyên hệ thống, bạn chỉ nên thiết lập những ngôn ngữ thực sự có nhu cầu sử dụng.
 
 ---
 
@@ -136,14 +136,14 @@ Khi bật định tuyến, hãy chọn ít nhất một ý định và một tá
 **Ngoại lệ khớp chính xác** cho phép xử lý cục bộ một ý định bị hạn chế nếu Home Assistant nhận diện được ý định đó ngay từ câu gốc ở chế độ khớp nghiêm ngặt. Riêng việc sửa câu thành công hoặc đạt điểm xếp hạng 1,0 chưa đủ để áp dụng ngoại lệ. Trường văn bản tự do như tên bài hát vẫn có thể khớp chính xác mẫu câu. Hãy tắt ngoại lệ nếu muốn luôn chuyển những yêu cầu này tới tác nhân dự phòng.
 
 > [!IMPORTANT]
-> Hãy tắt `prefer_local_intents` trong pipeline Assist để Home Assistant không thực thi ý định trước khi chuyển câu lệnh đến tích hợp. Các tự động hóa kích hoạt bằng câu nói vẫn được ưu tiên. Trong tích hợp, tính năng bỏ qua bằng từ khóa nóng vẫn chạy trước và cắt bỏ tiền tố. Định tuyến ý định kiểm tra câu gốc và các phương án thực thi cục bộ, kể cả khi khôi phục. Nếu một phương án có thể thực thi bị chặn, tác nhân dự phòng nhận nguyên văn câu lệnh. **Test Match** chỉ đánh giá độ khớp từ vựng; hãy xem `intent_routing_bypass` trong dữ liệu chẩn đoán.
+> Hãy tắt **Ưu tiên xử lý lệnh cục bộ** (Prefer handling commands locally) trong **Đường ống Assist** (Assist pipeline) để Home Assistant không thực thi ý định trước khi chuyển câu lệnh đến tích hợp. Các tự động hóa kích hoạt bằng câu nói vẫn được ưu tiên. Trong tích hợp, tính năng bỏ qua bằng từ khóa nóng vẫn chạy trước và cắt bỏ tiền tố. Định tuyến ý định kiểm tra câu gốc và các phương án thực thi cục bộ, kể cả khi khôi phục. Nếu một phương án có thể thực thi bị chặn, tác nhân dự phòng nhận nguyên văn câu lệnh. **Test Match** chỉ đánh giá độ khớp từ vựng; hãy xem `intent_routing_bypass` trong dữ liệu chẩn đoán.
 
 ## Cách hoạt động
 
-Cách các câu lệnh được chuyển đến Assist Canonicalizer phụ thuộc vào tùy chọn **prefer_local_intents** trong pipeline Assist của bạn:
+Cách các câu lệnh được chuyển đến Assist Canonicalizer phụ thuộc vào tùy chọn **Ưu tiên xử lý lệnh cục bộ** trong **Đường ống Assist** của bạn:
 
-- **Khi bật `prefer_local_intents` (mặc định trong Home Assistant)**: Home Assistant sẽ thử xử lý bằng bộ nhận diện HassIL tích hợp sẵn trước. Các câu lệnh khớp chính xác mẫu câu tích hợp sẵn sẽ được Home Assistant thực thi ngay mà không cần gọi đến bộ tích hợp này. Mọi câu lệnh mà HassIL không khớp được (bao gồm cả các lệnh điều khiển thông thường bị lỗi chính tả, thay đổi vị trí từ, diễn đạt tự do, cũng như các câu hỏi có tiền tố từ khóa nóng như `"Em gái, giải thích thuyết tương đối"`) sẽ được chuyển sang Assist Canonicalizer để chuẩn hóa hoặc chuyển tiếp dự phòng.
-- **Khi tắt `prefer_local_intents`**: Home Assistant chuyển thẳng toàn bộ câu lệnh tới Assist Canonicalizer. Khi đó, bộ tích hợp sẽ kiểm tra **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)** trước tiên, chạy một shortcut tới HassIL cho các câu lệnh chuẩn, và thực hiện xếp hạng chuẩn hóa đa tín hiệu cho các trường hợp còn lại.
+- **Khi bật Ưu tiên xử lý lệnh cục bộ (mặc định trong Home Assistant)**: Home Assistant sẽ thử xử lý bằng bộ nhận diện HassIL tích hợp sẵn trước. Các câu lệnh khớp chính xác mẫu câu tích hợp sẵn sẽ được Home Assistant thực thi ngay mà không cần gọi đến bộ tích hợp này. Mọi câu lệnh mà HassIL không khớp được (bao gồm cả các lệnh điều khiển thông thường bị lỗi chính tả, thay đổi vị trí từ, diễn đạt tự do, cũng như các câu hỏi có tiền tố từ khóa nóng như `"Em gái, giải thích thuyết tương đối"`) sẽ được chuyển sang Assist Canonicalizer để chuẩn hóa hoặc chuyển tiếp dự phòng.
+- **Khi tắt Ưu tiên xử lý lệnh cục bộ**: Home Assistant chuyển thẳng toàn bộ câu lệnh tới Assist Canonicalizer. Khi đó, bộ tích hợp sẽ kiểm tra **Bỏ qua bằng từ khóa nóng (Hot Word Bypass)** trước tiên, chạy một shortcut tới HassIL cho các câu lệnh chuẩn, và thực hiện xếp hạng chuẩn hóa đa tín hiệu cho các trường hợp còn lại.
 
 Bên trong Assist Canonicalizer, luồng xử lý diễn ra như sau:
 
@@ -176,9 +176,9 @@ flowchart TD
     K -->|Thất bại| G
 ```
 
-1. **Bỏ qua bằng từ khóa nóng (Tùy chọn)**: Lưu ý rằng tính năng này khác với từ đánh thức phần cứng (Wake Word dùng để bật micro như _Okay Nabu_): từ khóa nóng ở đây được nhận diện trực tiếp từ câu lệnh văn bản, bất kể được nhập bằng bàn phím hay chuyển đổi từ giọng nói (STT). Khi gặp câu hỏi mở, truy vấn kiến thức hoặc yêu cầu đàm thoại bắt đầu bằng tiền tố này (so khớp mờ với độ tin cậy mặc định $\ge 0.85$, hỗ trợ bỏ dấu phụ), hệ thống sẽ bỏ qua hoàn toàn việc tìm kiếm thiết bị nhà thông minh để tránh phân loại nhầm, tự động cắt bỏ tiền tố cùng dấu câu đầu dòng và chuyển thẳng câu hỏi tới tác nhân hội thoại dự phòng (ghi nhận lý do `hotword_matched` trong chẩn đoán). Nếu người dùng chỉ nhập hoặc nói riêng từ khóa nóng, văn bản gốc sẽ được giữ nguyên.
+1. **Bỏ qua bằng từ khóa nóng (Tùy chọn)**: Lưu ý rằng tính năng này khác với từ đánh thức phần cứng (Wake Word dùng để bật micro như _Okay Nabu_): từ khóa nóng ở đây được nhận diện trực tiếp từ câu lệnh văn bản, bất kể được nhập bằng bàn phím hay chuyển đổi từ giọng nói (STT). Khi gặp câu hỏi mở, truy vấn kiến thức hoặc yêu cầu đàm thoại bắt đầu bằng tiền tố này (so khớp mờ với độ tin cậy mặc định $\ge 0.85$, hỗ trợ bỏ dấu phụ), hệ thống sẽ bỏ qua hoàn toàn việc tìm kiếm thiết bị nhà thông minh để tránh phân loại nhầm, tự động cắt bỏ tiền tố cùng dấu câu đầu dòng và chuyển thẳng câu hỏi tới nhân viên hội thoại dự phòng (ghi nhận lý do `hotword_matched` trong chẩn đoán). Nếu người dùng chỉ nhập hoặc nói riêng từ khóa nóng, văn bản gốc sẽ được giữ nguyên.
 
-2. **Ưu tiên HassIL**: Khi bật `prefer_local_intents` (mặc định trong Home Assistant), các câu lệnh được chuyển hướng tới HassIL trước khi chuyển tới bộ tích hợp này. Khi tắt `prefer_local_intents`, bộ tích hợp mô phỏng lại đúng logic này bằng cách dùng một shortcut gửi trực tiếp câu lệnh gốc tới HassIL. Nếu HassIL xử lý thành công, kết quả được trả về ngay và các bước chuẩn hóa tiếp theo được bỏ qua; nếu HassIL không nhận diện được, quá trình chuẩn hóa bắt đầu.
+2. **Ưu tiên HassIL**: Khi bật **Ưu tiên xử lý lệnh cục bộ** (mặc định trong Home Assistant), các câu lệnh được chuyển hướng tới HassIL trước khi chuyển tới bộ tích hợp này. Khi tắt **Ưu tiên xử lý lệnh cục bộ**, bộ tích hợp mô phỏng lại đúng logic này bằng cách dùng một shortcut gửi trực tiếp câu lệnh gốc tới HassIL. Nếu HassIL xử lý thành công, kết quả được trả về ngay và các bước chuẩn hóa tiếp theo được bỏ qua; nếu HassIL không nhận diện được, quá trình chuẩn hóa bắt đầu.
 
 3. **Chuẩn hóa văn bản (Text Normalization)**: Chuẩn hóa ký tự theo NFKC, chuyển chữ hoa thành chữ thường theo Unicode, loại bỏ dấu câu và thu gọn khoảng trắng. Quy trình giống nhau được áp dụng cho câu lệnh đầu vào và các câu ứng viên.
 
@@ -200,26 +200,26 @@ flowchart TD
 
 7. **Tiền kiểm, thực thi và khôi phục có giới hạn**: Khi ứng viên vượt qua bộ lọc độ tin cậy, hệ thống tiến hành quy trình xác thực và thực thi theo nhiều giai đoạn:
    - **Tiền kiểm nhận diện theo trạng thái thực tế (Live Recognition Preflight)**: Câu lệnh được kiểm tra bằng bộ nhận diện ý định tích hợp sẵn của Home Assistant để xác nhận có thể thực thi. Nếu không hợp lệ, chẳng hạn tham chiếu đến khu vực hoặc thiết bị không tồn tại, ứng viên sẽ bị loại và hệ thống đánh giá danh sách còn lại, tối đa ba câu khác nhau. Nếu không có phương án khả thi, yêu cầu được chuyển sang tác nhân dự phòng.
-   - **Thực thi trực tiếp**: Nếu tiền kiểm thành công, câu lệnh được gửi đến tác nhân hội thoại mặc định của Home Assistant (HassIL) để thực thi.
+   - **Thực thi trực tiếp**: Nếu tiền kiểm thành công, câu lệnh được gửi đến nhân viên hội thoại mặc định của Home Assistant (HassIL) để thực thi.
    - **Khôi phục có giới hạn sau thực thi (Bounded Post-Execution Recovery)**: Nếu câu lệnh bị từ chối trước khi bộ xử lý ý định chạy, chẳng hạn trả về `no_intent_match` hoặc `no_valid_targets` do không tìm thấy thực thể, hệ thống có thể khôi phục một lần. Hệ thống loại các lệnh trùng lặp và thử ứng viên phù hợp tiếp theo vẫn đạt ngưỡng tin cậy. Lỗi phát sinh bên trong bộ xử lý ý định không kích hoạt khôi phục và yêu cầu sẽ được chuyển sang dự phòng.
 
-8. **Chuyển tiếp dự phòng (Fallback)**: Khi kích hoạt bỏ qua bằng từ khóa nóng, bộ tích hợp chuyển câu lệnh đã cắt tiền tố tới tác nhân hội thoại dự phòng đã cấu hình. Đối với các trường hợp dự phòng khác (không tìm được ứng viên đủ an toàn, không đủ điều kiện khôi phục hoặc thực thi thất bại), bộ tích hợp sẽ chuyển nguyên văn yêu cầu gốc ban đầu.
+8. **Chuyển tiếp dự phòng (Fallback)**: Khi kích hoạt bỏ qua bằng từ khóa nóng, bộ tích hợp chuyển câu lệnh đã cắt tiền tố tới nhân viên hội thoại dự phòng đã cấu hình. Đối với các trường hợp dự phòng khác (không tìm được ứng viên đủ an toàn, không đủ điều kiện khôi phục hoặc thực thi thất bại), bộ tích hợp sẽ chuyển nguyên văn yêu cầu gốc ban đầu.
 
 ---
 
 ## Kết quả đo kiểm
 
-Benchmark `managed_live` chạy mỗi truy vấn hai lần trên cùng một môi trường Home Assistant: một lần trực tiếp qua HassIL và một lần qua đường dẫn trực tiếp của Assist Canonicalizer. Để phản ánh đúng thứ tự xử lý thực tế, kết quả Assist Canonicalizer được tính theo kết quả HassIL khi HassIL xử lý chính xác; chỉ khi HassIL thất bại mới dùng kết quả của đường dẫn chuẩn hóa. Cách tính này mô phỏng cả hai đường dẫn ưu tiên HassIL: lượt nhận diện ý định cục bộ của Home Assistant khi bật `prefer_local_intents` và shortcut của Assist Canonicalizer khi tắt tùy chọn này. Cả hai lượt chạy đều được đối chiếu với dữ liệu kiểm soát có thể thực thi để đánh giá ý định, tham số và mục tiêu.
+Benchmark `managed_live` chạy mỗi truy vấn hai lần trên cùng một môi trường Home Assistant: một lần trực tiếp qua HassIL và một lần qua đường dẫn trực tiếp của Assist Canonicalizer. Để phản ánh đúng thứ tự xử lý thực tế, kết quả Assist Canonicalizer được tính theo kết quả HassIL khi HassIL xử lý chính xác; chỉ khi HassIL thất bại mới dùng kết quả của đường dẫn chuẩn hóa. Cách tính này mô phỏng cả hai đường dẫn ưu tiên HassIL: lượt nhận diện ý định cục bộ của Home Assistant khi bật **Ưu tiên xử lý lệnh cục bộ** và shortcut của Assist Canonicalizer khi tắt tùy chọn này. Cả hai lượt chạy đều được đối chiếu với dữ liệu kiểm soát có thể thực thi để đánh giá ý định, tham số và mục tiêu.
 
 ### Kết quả tổng quan
 
 <!-- BENCHMARK_OVERALL_START -->
 
-> Phiên bản phụ thuộc benchmark: `Python` 3.14.10, `homeassistant` 2026.12.1, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
+> Phiên bản phụ thuộc benchmark: `Python` 3.14.11, `homeassistant` 2026.12.3, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
 
 | Chế độ         | Assist Canonicalizer | HassIL trực tiếp | Mức tăng (%p) | Khôi phục | Ngăn hồi quy | Nhận diện sai | Dự phòng | P50 ms | P95 ms |
 | :------------- | -------------------: | ---------------: | ------------: | --------: | -----------: | ------------: | -------: | -----: | -----: |
-| `managed_live` |            **93.2%** |            49.8% |         +43.4 |       268 |            3 |          0.3% |     6.5% |   83.8 |  238.3 |
+| `managed_live` |            **93.2%** |            49.8% |         +43.4 |       268 |            3 |          0.3% |     6.5% |   84.2 |  230.3 |
 
 <!-- BENCHMARK_OVERALL_END -->
 
@@ -233,11 +233,11 @@ Benchmark `managed_live` chạy mỗi truy vấn hai lần trên cùng một mô
 
 | Ngôn ngữ | Assist Canonicalizer | HassIL trực tiếp | Mức tăng (%p) | Khôi phục | Ngăn hồi quy | Nhận diện sai | Dự phòng | P50 ms | P95 ms |
 | :------- | -------------------: | ---------------: | ------------: | --------: | -----------: | ------------: | -------: | -----: | -----: |
-| EN       |            **95.9%** |            49.6% |         +46.3 |        56 |            0 |          0.0% |     4.1% |   56.8 |  212.2 |
-| DE       |            **91.1%** |            48.8% |         +42.3 |        52 |            1 |          0.8% |     8.1% |  110.5 |  213.5 |
-| FR       |            **92.4%** |            49.6% |         +42.9 |        51 |            1 |          0.0% |     7.6% |   95.5 |  269.4 |
-| NL       |            **90.2%** |            50.0% |         +40.2 |        53 |            1 |          0.8% |     9.1% |   86.1 |  307.1 |
-| VI       |            **96.7%** |            51.2% |         +45.5 |        56 |            0 |          0.0% |     3.3% |   51.1 |  175.5 |
+| EN       |            **95.9%** |            49.6% |         +46.3 |        56 |            0 |          0.0% |     4.1% |   56.7 |  193.9 |
+| DE       |            **91.1%** |            48.8% |         +42.3 |        52 |            1 |          0.8% |     8.1% |  110.6 |  223.4 |
+| FR       |            **92.4%** |            49.6% |         +42.9 |        51 |            1 |          0.0% |     7.6% |   96.5 |  268.2 |
+| NL       |            **90.2%** |            50.0% |         +40.2 |        53 |            1 |          0.8% |     9.1% |   85.2 |  334.2 |
+| VI       |            **96.7%** |            51.2% |         +45.5 |        56 |            0 |          0.0% |     3.3% |   49.3 |  172.3 |
 
 <!-- BENCHMARK_LANGS_END -->
 
@@ -264,9 +264,9 @@ Các ngôn ngữ được xác thực theo hai cấp độ:
 
 ---
 
-## Các hành động trong Công cụ nhà phát triển
+## Các hành động trong Công cụ
 
-Tất cả các hành động của bộ tích hợp đều có thể truy cập từ **Công cụ nhà phát triển** > **Hành động** (Developer Tools > Actions) trong Home Assistant.
+Tất cả các hành động của bộ tích hợp đều có thể truy cập từ **Công cụ** > **Hành động** (Tools > Actions) trong Home Assistant (trong các phiên bản Home Assistant cũ hơn: **Công cụ nhà phát triển** > **Hành động** (Developer Tools > Actions)).
 
 Khi kết quả không như mong đợi, các hành động này cho biết câu lệnh đã được chuẩn hóa và xếp hạng ra sao, chỉ mục hiện có gì và vì sao hệ thống chuyển sang dự phòng. Nhờ đó, bạn có thể xác định bước xảy ra vấn đề thay vì phải phỏng đoán.
 
@@ -274,11 +274,11 @@ Khi kết quả không như mong đợi, các hành động này cho biết câu
 
 **Hành động**: `assist_canonicalizer.set_fallback_agent`
 
-Thay đổi tác nhân hội thoại dự phòng cho các yêu cầu tiếp theo. Lựa chọn này được lưu vào tùy chọn của bộ tích hợp và có hiệu lực ngay mà không cần tải lại, phù hợp với các tự động hóa chuyển đổi tác nhân theo điều kiện hiện tại.
+Thay đổi nhân viên hội thoại dự phòng cho các yêu cầu tiếp theo. Lựa chọn này được lưu vào tùy chọn của bộ tích hợp và có hiệu lực ngay mà không cần tải lại, phù hợp với các tự động hóa chuyển đổi tác nhân theo điều kiện hiện tại.
 
-| Trường     | Bắt buộc | Mô tả                                     |
-| ---------- | -------- | ----------------------------------------- |
-| `agent_id` | Có       | Tác nhân hội thoại được dùng làm dự phòng |
+| Trường     | Bắt buộc | Mô tả                                      |
+| ---------- | -------- | ------------------------------------------ |
+| `agent_id` | Có       | Nhân viên hội thoại được dùng làm dự phòng |
 
 Phản hồi tùy chọn cho biết `fallback_agent_id`, `previous_fallback_agent_id` và `changed`. Giá trị `changed` là `true` khi Home Assistant đã cập nhật mục cấu hình được lưu, hoặc `false` khi mục đó đã giống hệt.
 
@@ -343,7 +343,7 @@ Trả về thông tin trạng thái hoạt động theo thời gian thực của
 - `pending_rebuild_languages`: Các ngôn ngữ đang trong quá trình xây dựng lại chỉ mục (chỉ phản ánh các tác vụ dựng lại chỉ mục, không đại diện cho toàn bộ tiến trình làm ấm nền).
 - `registry_slot_counts`: Số giá trị từ sổ đăng ký có sẵn cho từng loại slot, chẳng hạn như tên thực thể hoặc khu vực.
 - `dynamic_candidate_generation`: Trạng thái và giới hạn của quá trình tạo ứng viên động.
-- `subscribed_intent_source_counts`: Số ý định theo từng nguồn tác nhân hội thoại đã đăng ký.
+- `subscribed_intent_source_counts`: Số ý định theo từng nguồn nhân viên hội thoại đã đăng ký.
 
 ### Xuất danh sách ứng viên
 
@@ -393,7 +393,7 @@ Trước khi điều chỉnh ngưỡng, hãy kiểm tra trạng thái hoạt đ�
 **Bộ chuẩn hóa luôn chuyển sang dự phòng và không bao giờ so khớp thành công.**
 
 1. Dùng **Diagnostics** để kiểm tra `last_fallback_reason`. Nếu là `hotword_matched`, câu lệnh khớp với tiền tố từ khóa nóng đã cấu hình và đã được chủ động chuyển thẳng tới tác nhân dự phòng (bỏ qua luồng chuẩn hóa hoặc xếp hạng chính).
-2. Nếu là `empty_index`, chỉ mục chưa được tạo. Khi khởi động hoặc tải lại, bộ tích hợp xây dựng trước chỉ mục cho các ngôn ngữ đã cấu hình trong Assist pipeline. Nếu `empty_index` vẫn xuất hiện, có thể không có pipeline hoặc ngôn ngữ mặc định phù hợp, hoặc quá trình xây dựng nền chưa hoàn tất. Bạn có thể chạy **Rebuild Index** theo cách thủ công.
+2. Nếu là `empty_index`, chỉ mục chưa được tạo. Khi khởi động hoặc tải lại, bộ tích hợp xây dựng trước chỉ mục cho các ngôn ngữ đã cấu hình trong **Đường ống Assist**. Nếu `empty_index` vẫn xuất hiện, có thể không có **Đường ống Assist** hoặc ngôn ngữ mặc định phù hợp, hoặc quá trình xây dựng nền chưa hoàn tất. Bạn có thể chạy **Rebuild Index** theo cách thủ công.
 3. Nếu lý do là `low_confidence`, ngưỡng `min_confidence` bạn đặt có thể quá cao. Hãy thử hạ thấp cấu hình này xuống. Bạn nên dùng công cụ **Test Match** để xem điểm số thực tế của các câu lệnh mẫu.
 4. Nếu lý do là `validation_failed`, câu lệnh được chọn đã thất bại khi tiền kiểm, hoặc cả lượt thực thi chính lẫn khôi phục đều không thành công. Bạn hãy sử dụng công cụ **Test Match** để phân tích cách chấm điểm và **Dump Candidates** để kiểm tra các câu lệnh được đăng ký cho ngôn ngữ đó.
 
@@ -406,17 +406,17 @@ Trước khi điều chỉnh ngưỡng, hãy kiểm tra trạng thái hoạt đ�
 
 **Bộ tích hợp xử lý chậm ở câu lệnh đầu tiên.**
 
-Độ trễ ở lượt gọi đầu tiên (cold-start delay) đã được loại bỏ trong điều kiện bình thường nhờ cơ chế nạp trước vào bộ nhớ đệm (pre-warm) chủ động chạy nền khi khởi động và sau khi tải lại. Quá trình này chuẩn bị sẵn chỉ mục chính, mẫu câu ý định động và chỉ mục tham số (slot) của thực thể cho mọi ngôn ngữ được cấu hình trong Assist pipeline. Đối với tác nhân hội thoại mặc định, tích hợp sẽ cố gắng chuẩn bị trước bộ nhớ đệm khi có tác nhân tương thích hỗ trợ `async_prepare`; các lỗi phát sinh trong quá trình này (nếu có) sẽ được tự động bỏ qua để tránh làm gián đoạn việc khởi động, do đó bộ nhớ đệm của tác nhân có thể chưa sẵn sàng trong một số trường hợp.
+Độ trễ ở lượt gọi đầu tiên (cold-start delay) đã được loại bỏ trong điều kiện bình thường nhờ cơ chế nạp trước vào bộ nhớ đệm (pre-warm) chủ động chạy nền khi khởi động và sau khi tải lại. Quá trình này chuẩn bị sẵn chỉ mục chính, mẫu câu ý định động và chỉ mục tham số (slot) của thực thể cho mọi ngôn ngữ được cấu hình trong **Đường ống Assist**. Đối với nhân viên hội thoại mặc định, tích hợp sẽ cố gắng chuẩn bị trước bộ nhớ đệm khi có tác nhân tương thích hỗ trợ `async_prepare`; các lỗi phát sinh trong quá trình này (nếu có) sẽ được tự động bỏ qua để tránh làm gián đoạn việc khởi động, do đó bộ nhớ đệm của tác nhân có thể chưa sẵn sàng trong một số trường hợp.
 
 Nếu bạn vẫn thấy độ trễ ở câu lệnh đầu tiên:
 
-1. **Quá trình làm ấm chưa hoàn tất**: Nếu câu lệnh được gửi ngay khi Home Assistant vừa khởi động xong hoặc ngay sau khi tải lại tích hợp, tác vụ làm ấm nền có thể vẫn đang chạy. Lưu ý rằng trường `pending_rebuild_languages` trong kết quả **Diagnostics** chỉ báo cáo các tác vụ xây dựng lại chỉ mục đang chạy chứ không phản ánh toàn bộ tiến trình làm ấm nền; trường này có thể trống trong khi các công việc làm ấm khác (như chuẩn bị xếp hạng và chuẩn bị tác nhân hội thoại mặc định) vẫn đang tiếp diễn.
-2. **Ngôn ngữ chưa được cấu hình**: Các ngôn ngữ nằm ngoài danh sách pipeline đã cấu hình sẽ chỉ được khởi tạo và lưu vào bộ nhớ đệm theo yêu cầu (lazy build) ở lần gọi đầu tiên.
+1. **Quá trình làm ấm chưa hoàn tất**: Nếu câu lệnh được gửi ngay khi Home Assistant vừa khởi động xong hoặc ngay sau khi tải lại tích hợp, tác vụ làm ấm nền có thể vẫn đang chạy. Lưu ý rằng trường `pending_rebuild_languages` trong kết quả **Diagnostics** chỉ báo cáo các tác vụ xây dựng lại chỉ mục đang chạy chứ không phản ánh toàn bộ tiến trình làm ấm nền; trường này có thể trống trong khi các công việc làm ấm khác (như chuẩn bị xếp hạng và chuẩn bị nhân viên hội thoại mặc định) vẫn đang tiếp diễn.
+2. **Ngôn ngữ chưa được cấu hình**: Các ngôn ngữ nằm ngoài danh sách **Đường ống Assist** đã cấu hình sẽ chỉ được khởi tạo và lưu vào bộ nhớ đệm theo yêu cầu (lazy build) ở lần gọi đầu tiên.
 
 Trong điều kiện bình thường, các truy vấn tiếp theo sẽ sử dụng bộ nhớ đệm trong RAM và phản hồi với độ trễ tối thiểu.
 
 > [!TIP]
-> Cơ chế lưu bộ nhớ đệm trong RAM giúp giảm thiểu độ trễ xử lý, nhưng mỗi chỉ mục ngôn ngữ sẽ tiêu tốn thêm dung lượng bộ nhớ. Nếu thấy mức chiếm dụng RAM cao hơn mong muốn, bạn có thể kiểm tra lại các pipeline Assist, bỏ bớt những ngôn ngữ không cần thiết và chạy **Clear Index** cho từng ngôn ngữ đã bỏ để giải phóng bộ nhớ đệm của ngôn ngữ đó.
+> Cơ chế lưu bộ nhớ đệm trong RAM giúp giảm thiểu độ trễ xử lý, nhưng mỗi chỉ mục ngôn ngữ sẽ tiêu tốn thêm dung lượng bộ nhớ. Nếu thấy mức chiếm dụng RAM cao hơn mong muốn, bạn có thể kiểm tra lại các **Đường ống Assist**, bỏ bớt những ngôn ngữ không cần thiết và chạy **Clear Index** cho từng ngôn ngữ đã bỏ để giải phóng bộ nhớ đệm của ngôn ngữ đó.
 
 **Tôi mới cập nhật thực thể/khu vực/tầng nhưng bộ chuẩn hóa chưa nhận diện.**
 
@@ -438,7 +438,7 @@ Assist Canonicalizer theo dõi thay đổi trong sổ đăng ký thực thể, k
 ## Yêu cầu hệ thống
 
 - **Home Assistant** `>= 2024.12.0`
-- Bộ tích hợp yêu cầu miền `conversation` và thành phần `assist_pipeline`. Có thể dùng với các tác nhân hội thoại được Home Assistant hỗ trợ.
+- Bộ tích hợp yêu cầu miền `conversation` và thành phần `assist_pipeline`. Có thể dùng với các nhân viên hội thoại được Home Assistant hỗ trợ.
 
 ---
 

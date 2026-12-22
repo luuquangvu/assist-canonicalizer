@@ -8,6 +8,8 @@ import pytest
 BASE_DIR = Path(__file__).parent.parent
 STRINGS_JSON = BASE_DIR / "custom_components" / "assist_canonicalizer" / "strings.json"
 TRANSLATIONS_DIR = BASE_DIR / "custom_components" / "assist_canonicalizer" / "translations"
+README_EN = BASE_DIR / "README.md"
+README_VI = BASE_DIR / "README.vi.md"
 
 
 def get_translation_files():
@@ -70,6 +72,72 @@ def test_english_margin_label_describes_dynamic_base_policy() -> None:
     strings = orjson.loads(STRINGS_JSON.read_bytes())
     english = orjson.loads((TRANSLATIONS_DIR / "en.json").read_bytes())
 
-    assert strings["config"]["step"]["user"]["data"]["min_margin"] == ("Base Confidence Margin")
-    assert strings["options"]["step"]["init"]["data"]["min_margin"] == ("Base Confidence Margin")
-    assert english["config"]["step"]["user"]["data"]["min_margin"] == ("Base Confidence Margin")
+    assert strings["config"]["step"]["user"]["sections"]["confidence"]["data"]["min_margin"] == (
+        "Base Confidence Margin"
+    )
+    assert strings["options"]["step"]["init"]["sections"]["confidence"]["data"]["min_margin"] == (
+        "Base Confidence Margin"
+    )
+    assert english["config"]["step"]["user"]["sections"]["confidence"]["data"]["min_margin"] == (
+        "Base Confidence Margin"
+    )
+
+
+def test_prefer_local_intents_uses_home_assistant_label() -> None:
+    """Reference the Home Assistant UI option name instead of the raw config key."""
+    strings = orjson.loads(STRINGS_JSON.read_bytes())
+    english = orjson.loads((TRANSLATIONS_DIR / "en.json").read_bytes())
+
+    for document in (strings, english):
+        description = document["config"]["step"]["user"]["sections"]["intent_routing"][
+            "data_description"
+        ]["intent_routing_mode"]
+        assert "prefer_local_intents" not in description
+        assert '"Prefer handling commands locally"' in description
+        assert "Assist pipeline" in description
+
+    for translation_file in get_translation_files():
+        assert "prefer_local_intents" not in translation_file.read_text(encoding="utf-8")
+
+
+def test_readmes_use_home_assistant_ui_terms() -> None:
+    """Reference Home Assistant UI labels so users can locate each setting."""
+    english = README_EN.read_text(encoding="utf-8")
+    vietnamese = README_VI.read_text(encoding="utf-8")
+
+    for readme in (english, vietnamese):
+        assert "prefer_local_intents" not in readme
+
+    for label in (
+        "Prefer handling commands locally",
+        "Assist pipeline",
+        "Conversation agent",
+        "Devices & services",
+        "Add integration",
+        "Voice assistants",
+        "**Tools** > **Actions**",
+    ):
+        assert label in english
+
+    for label in (
+        "Ưu tiên xử lý lệnh cục bộ",
+        "Đường ống Assist",
+        "Nhân viên hội thoại",
+        "Thiết bị & dịch vụ",
+        "Thêm bộ tích hợp",
+        "Trợ lý giọng nói",
+        "**Công cụ** > **Hành động**",
+    ):
+        assert label in vietnamese
+
+    for english_anchor in (
+        "(Settings)",
+        "(Devices & services)",
+        "(Add integration)",
+        "(Voice assistants)",
+        "(Assist pipeline)",
+        "(Conversation agent)",
+        "(Prefer handling commands locally)",
+        "(Tools > Actions)",
+    ):
+        assert english_anchor in vietnamese

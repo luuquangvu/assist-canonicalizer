@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configure o Assist Canonicalizer para pré-processar e canonizar solicitações do Assist.",
         "data": {
-          "fallback_agent_id": "Agente de conversa de fallback",
-          "min_confidence": "Confiança mínima de correspondência",
-          "min_margin": "Margem base de confiança",
-          "enable_hotword": "Ativar desvio por palavra de ativação",
-          "hotword": "Palavra de ativação personalizada",
-          "hotword_min_confidence": "Confiança de correspondência da palavra de ativação",
-          "intent_routing_mode": "Encaminhamento de intenções",
-          "intent_routing_list": "Intenções selecionadas",
-          "intent_routing_allow_exact_match": "Permitir correspondências exatas locais"
+          "fallback_agent_id": "Agente de conversação de fallback"
         },
-        "data_description": {
-          "intent_routing_mode": "Desative prefer_local_intents no pipeline do Assist para que os pedidos cheguem ao Assist Canonicalizer.",
-          "intent_routing_list": "A lista de bloqueio envia as intenções selecionadas ao agente de fallback. A lista de permissões envia todas as outras a esse agente.",
-          "intent_routing_allow_exact_match": "Processe o pedido localmente se o Home Assistant reconhecer exatamente o texto original antes de qualquer correção."
+        "sections": {
+          "confidence": {
+            "name": "Confiança e margem",
+            "data": {
+              "min_confidence": "Confiança mínima de correspondência",
+              "min_margin": "Margem base de confiança"
+            }
+          },
+          "intent_routing": {
+            "name": "Encaminhamento de intenções",
+            "data": {
+              "intent_routing_mode": "Encaminhamento de intenções",
+              "intent_routing_list": "Intenções selecionadas",
+              "intent_routing_allow_exact_match": "Permitir correspondências exatas locais"
+            },
+            "data_description": {
+              "intent_routing_mode": "Desative \"Preferir tratar comandos localmente\" no Pipeline do Assist para que os pedidos cheguem ao Assist Canonicalizer.",
+              "intent_routing_list": "A lista de bloqueio envia as intenções selecionadas ao agente de fallback. A lista de permissões envia todas as outras a esse agente.",
+              "intent_routing_allow_exact_match": "Processe o pedido localmente se o Home Assistant reconhecer exatamente o texto original antes de qualquer correção."
+            }
+          },
+          "hotword": {
+            "name": "Palavra de ativação",
+            "data": {
+              "enable_hotword": "Ativar desvio por palavra de ativação",
+              "hotword": "Palavra de ativação personalizada",
+              "hotword_min_confidence": "Confiança de correspondência da palavra de ativação"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Opções do Assist Canonicalizer",
         "description": "Configure o comportamento e as configurações do Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Agente de conversa de fallback",
-          "min_confidence": "Confiança mínima de correspondência",
-          "min_margin": "Margem base de confiança",
-          "enable_hotword": "Ativar desvio por palavra de ativação",
-          "hotword": "Palavra de ativação personalizada",
-          "hotword_min_confidence": "Confiança de correspondência da palavra de ativação",
-          "intent_routing_mode": "Encaminhamento de intenções",
-          "intent_routing_list": "Intenções selecionadas",
-          "intent_routing_allow_exact_match": "Permitir correspondências exatas locais"
+          "fallback_agent_id": "Agente de conversação de fallback"
         },
-        "data_description": {
-          "intent_routing_mode": "Desative prefer_local_intents no pipeline do Assist para que os pedidos cheguem ao Assist Canonicalizer.",
-          "intent_routing_list": "A lista de bloqueio envia as intenções selecionadas ao agente de fallback. A lista de permissões envia todas as outras a esse agente.",
-          "intent_routing_allow_exact_match": "Processe o pedido localmente se o Home Assistant reconhecer exatamente o texto original antes de qualquer correção."
+        "sections": {
+          "confidence": {
+            "name": "Confiança e margem",
+            "data": {
+              "min_confidence": "Confiança mínima de correspondência",
+              "min_margin": "Margem base de confiança"
+            }
+          },
+          "intent_routing": {
+            "name": "Encaminhamento de intenções",
+            "data": {
+              "intent_routing_mode": "Encaminhamento de intenções",
+              "intent_routing_list": "Intenções selecionadas",
+              "intent_routing_allow_exact_match": "Permitir correspondências exatas locais"
+            },
+            "data_description": {
+              "intent_routing_mode": "Desative \"Preferir tratar comandos localmente\" no Pipeline do Assist para que os pedidos cheguem ao Assist Canonicalizer.",
+              "intent_routing_list": "A lista de bloqueio envia as intenções selecionadas ao agente de fallback. A lista de permissões envia todas as outras a esse agente.",
+              "intent_routing_allow_exact_match": "Processe o pedido localmente se o Home Assistant reconhecer exatamente o texto original antes de qualquer correção."
+            }
+          },
+          "hotword": {
+            "name": "Palavra de ativação",
+            "data": {
+              "enable_hotword": "Ativar desvio por palavra de ativação",
+              "hotword": "Palavra de ativação personalizada",
+              "hotword_min_confidence": "Confiança de correspondência da palavra de ativação"
+            }
+          }
         }
       }
     },
@@ -70,11 +104,11 @@
   "services": {
     "set_fallback_agent": {
       "name": "Definir agente de fallback",
-      "description": "Altera o agente de conversa de fallback usado em solicitações futuras.",
+      "description": "Altera o agente de conversação de fallback usado em solicitações futuras.",
       "fields": {
         "agent_id": {
-          "name": "Agente de conversa",
-          "description": "O agente de conversa a usar quando o Assist Canonicalizer recorrer ao fallback."
+          "name": "Agente de conversação",
+          "description": "O agente de conversação a usar quando o Assist Canonicalizer recorrer ao fallback."
         }
       }
     },
