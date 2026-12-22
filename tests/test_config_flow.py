@@ -171,21 +171,30 @@ def test_config_schema_types(monkeypatch: pytest.MonkeyPatch) -> None:
     res: Any = schema(
         {
             "fallback_agent_id": "conversation.home_assistant",
-            "min_confidence": 0.8,
-            "min_margin": 0.05,
-            "enable_hotword": True,
-            "hotword": ["Jarvis", "Hey Jarvis"],
-            "hotword_min_confidence": 0.90,
+            "confidence": {
+                "min_confidence": 0.8,
+                "min_margin": 0.05,
+            },
+            "intent_routing": {
+                "intent_routing_mode": "disabled",
+                "intent_routing_list": [],
+                "intent_routing_allow_exact_match": False,
+            },
+            "hotword": {
+                "enable_hotword": True,
+                "hotword": ["Jarvis", "Hey Jarvis"],
+                "hotword_min_confidence": 0.90,
+            },
         }
     )
-    assert res["min_confidence"] == 0.8
-    assert res["min_margin"] == 0.05
-    assert res["enable_hotword"] is True
-    assert res["hotword"] == ["Jarvis", "Hey Jarvis"]
-    assert res["hotword_min_confidence"] == 0.90
-    assert res["intent_routing_mode"] == "disabled"
-    assert res["intent_routing_list"] == []
-    assert res["intent_routing_allow_exact_match"] is False
+    assert res["confidence"]["min_confidence"] == 0.8
+    assert res["confidence"]["min_margin"] == 0.05
+    assert res["hotword"]["enable_hotword"] is True
+    assert res["hotword"]["hotword"] == ["Jarvis", "Hey Jarvis"]
+    assert res["hotword"]["hotword_min_confidence"] == 0.90
+    assert res["intent_routing"]["intent_routing_mode"] == "disabled"
+    assert res["intent_routing"]["intent_routing_list"] == []
+    assert res["intent_routing"]["intent_routing_allow_exact_match"] is False
 
 
 def test_intent_routing_selectors() -> None:
@@ -195,11 +204,12 @@ def test_intent_routing_selectors() -> None:
     with patch.object(intent, "async_get", return_value=handlers) as get_intents:
         schema = _config_schema(hass, {"intent_routing_list": ["RemovedIntent", "HassTurnOn"]})
     get_intents.assert_called_once_with(hass)
-    mode = schema.schema["intent_routing_mode"]
+    routing_schema = schema.schema["intent_routing"].schema.schema
+    mode = routing_schema["intent_routing_mode"]
     assert isinstance(mode, SelectSelector)
     assert mode.config["translation_key"] == "intent_routing_mode"
     assert mode.config["options"] == ["disabled", "blacklist", "whitelist"]
-    intents = schema.schema["intent_routing_list"]
+    intents = routing_schema["intent_routing_list"]
     assert isinstance(intents, SelectSelector)
     assert intents.config["multiple"] is True
     assert intents.config["options"] == [
@@ -207,9 +217,41 @@ def test_intent_routing_selectors() -> None:
         {"value": "HassTurnOn", "label": "HassTurnOn"},
         {"value": "RemovedIntent", "label": "RemovedIntent (Unavailable)"},
     ]
-    assert isinstance(schema.schema["intent_routing_allow_exact_match"], BooleanSelector)
+    assert isinstance(routing_schema["intent_routing_allow_exact_match"], BooleanSelector)
     defaults = schema({})
-    assert defaults["intent_routing_list"] == ["RemovedIntent", "HassTurnOn"]
+    assert defaults["intent_routing"]["intent_routing_list"] == ["RemovedIntent", "HassTurnOn"]
+
+
+def test_config_schema_section_order_and_grouping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Group fields in the requested order with expandable section separators."""
+    monkeypatch.setattr(config_flow, "HOME_ASSISTANT_AGENT", "conversation.home_assistant")
+    monkeypatch.setattr(
+        config_flow,
+        "_available_fallback_agents",
+        lambda hass, exclude_agent_id: {"conversation.home_assistant": "Home Assistant"},
+    )
+    schema = _config_schema(cast(HomeAssistant, SimpleNamespace(data={})))
+
+    assert list(schema.schema) == [
+        "fallback_agent_id",
+        "confidence",
+        "intent_routing",
+        "hotword",
+    ]
+    assert list(schema.schema["confidence"].schema.schema) == ["min_confidence", "min_margin"]
+    assert list(schema.schema["intent_routing"].schema.schema) == [
+        "intent_routing_mode",
+        "intent_routing_list",
+        "intent_routing_allow_exact_match",
+    ]
+    assert list(schema.schema["hotword"].schema.schema) == [
+        "enable_hotword",
+        "hotword",
+        "hotword_min_confidence",
+    ]
+    assert schema.schema["confidence"].options == {"collapsed": False}
+    assert schema.schema["intent_routing"].options == {"collapsed": False}
+    assert schema.schema["hotword"].options == {"collapsed": False}
 
 
 def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,9 +267,9 @@ def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.Mo
     # 1. No defaults specified -> uses system defaults
     schema_default = _config_schema(cast(HomeAssistant, hass))
     res_default: Any = schema_default({})
-    assert res_default["enable_hotword"] is False
-    assert res_default["hotword"] == []
-    assert res_default["hotword_min_confidence"] == 0.85
+    assert res_default["hotword"]["enable_hotword"] is False
+    assert res_default["hotword"]["hotword"] == []
+    assert res_default["hotword"]["hotword_min_confidence"] == 0.85
 
     # 2. String hotword default is normalized to list
     schema_str = _config_schema(
@@ -235,7 +277,7 @@ def test_config_schema_hotword_normalization_and_defaults(monkeypatch: pytest.Mo
         {"hotword": "Jarvis"},
     )
     res_str: Any = schema_str({})
-    assert res_str["hotword"] == ["Jarvis"]
+    assert res_str["hotword"]["hotword"] == ["Jarvis"]
 
 
 @pytest.mark.asyncio
@@ -261,12 +303,12 @@ async def test_setup_validates_routing_and_retains_input() -> None:
         await flow.async_step_user(values)
         create.assert_not_called()
         assert show.call_args.kwargs["errors"] == {
-            "intent_routing_list": "intent_routing_empty",
+            "intent_routing": "intent_routing_empty",
             "fallback_agent_id": "intent_routing_fallback",
         }
         defaults = show.call_args.kwargs["data_schema"]({})
-        assert defaults["intent_routing_mode"] == "blacklist"
-        assert defaults["intent_routing_allow_exact_match"] is True
+        assert defaults["intent_routing"]["intent_routing_mode"] == "blacklist"
+        assert defaults["intent_routing"]["intent_routing_allow_exact_match"] is True
         corrected = {
             **values,
             "intent_routing_list": ["CustomIntent"],
@@ -274,6 +316,92 @@ async def test_setup_validates_routing_and_retains_input() -> None:
         }
         await flow.async_step_user(corrected)
         create.assert_called_once_with(title="Assist Canonicalizer", data=corrected)
+
+
+@pytest.mark.asyncio
+async def test_setup_flattens_section_input_into_flat_config() -> None:
+    """Store UI section values using the existing flat configuration keys."""
+    flow = AssistCanonicalizerConfigFlow()
+    flow.hass = MagicMock()
+    section_input: dict[str, object] = {
+        "fallback_agent_id": HOME_ASSISTANT_AGENT,
+        "confidence": {"min_confidence": 0.6, "min_margin": 0.05},
+        "intent_routing": {
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+        },
+        "hotword": {
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    }
+    with (
+        patch.object(flow, "_async_current_entries", return_value=[]),
+        patch.object(flow, "async_create_entry") as create,
+    ):
+        await flow.async_step_user(section_input)
+    create.assert_called_once_with(
+        title="Assist Canonicalizer",
+        data={
+            "fallback_agent_id": HOME_ASSISTANT_AGENT,
+            "min_confidence": 0.6,
+            "min_margin": 0.05,
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_options_flattens_section_input_into_flat_options() -> None:
+    """Store sectioned options using the existing flat configuration keys."""
+    entry = MockConfigEntry(
+        domain="assist_canonicalizer",
+        entry_id="test_entry_id",
+        data={},
+        options={},
+    )
+    flow = AssistCanonicalizerOptionsFlow(entry)
+    flow.hass = MagicMock()
+    section_input: dict[str, object] = {
+        "fallback_agent_id": HOME_ASSISTANT_AGENT,
+        "confidence": {"min_confidence": 0.6, "min_margin": 0.05},
+        "intent_routing": {
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+        },
+        "hotword": {
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    }
+    with (
+        patch.object(flow, "async_show_form"),
+        patch.object(flow, "async_create_entry") as create,
+    ):
+        await flow.async_step_init(section_input)
+    create.assert_called_once_with(
+        title="",
+        data={
+            "fallback_agent_id": HOME_ASSISTANT_AGENT,
+            "min_confidence": 0.6,
+            "min_margin": 0.05,
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    )
 
 
 @pytest.mark.asyncio
@@ -299,7 +427,7 @@ async def test_options_validate_effective_routing_settings() -> None:
         ),
     ):
         await flow.async_step_init({"intent_routing_list": []})
-        assert show.call_args.kwargs["errors"] == {"intent_routing_list": "intent_routing_empty"}
+        assert show.call_args.kwargs["errors"] == {"intent_routing": "intent_routing_empty"}
         await flow.async_step_init({"fallback_agent_id": entry.entry_id})
         assert show.call_args.kwargs["errors"] == {"fallback_agent_id": "intent_routing_fallback"}
         create.assert_not_called()

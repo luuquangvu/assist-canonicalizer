@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configure the Assist Canonicalizer integration to preprocess and canonicalize Assist requests.",
         "data": {
-          "fallback_agent_id": "Fallback Conversation Agent",
-          "min_confidence": "Minimum Match Confidence",
-          "min_margin": "Base Confidence Margin",
-          "enable_hotword": "Enable Hot Word Bypass",
-          "hotword": "Custom Hot Word",
-          "hotword_min_confidence": "Hot Word Match Confidence",
-          "intent_routing_mode": "Intent routing",
-          "intent_routing_list": "Selected intents",
-          "intent_routing_allow_exact_match": "Allow exact matches locally"
+          "fallback_agent_id": "Fallback Conversation agent"
         },
-        "data_description": {
-          "intent_routing_mode": "Disable prefer_local_intents in your Assist pipeline so requests reach Assist Canonicalizer.",
-          "intent_routing_list": "A blacklist sends selected intents to the fallback agent. A whitelist sends all other intents to it.",
-          "intent_routing_allow_exact_match": "Keep a request local if Home Assistant recognizes the original text exactly, before any corrections."
+        "sections": {
+          "confidence": {
+            "name": "Confidence & margin",
+            "data": {
+              "min_confidence": "Minimum Match Confidence",
+              "min_margin": "Base Confidence Margin"
+            }
+          },
+          "intent_routing": {
+            "name": "Intent routing",
+            "data": {
+              "intent_routing_mode": "Intent routing",
+              "intent_routing_list": "Selected intents",
+              "intent_routing_allow_exact_match": "Allow exact matches locally"
+            },
+            "data_description": {
+              "intent_routing_mode": "Disable \"Prefer handling commands locally\" in your Assist pipeline so requests reach Assist Canonicalizer.",
+              "intent_routing_list": "A blacklist sends selected intents to the fallback agent. A whitelist sends all other intents to it.",
+              "intent_routing_allow_exact_match": "Keep a request local if Home Assistant recognizes the original text exactly, before any corrections."
+            }
+          },
+          "hotword": {
+            "name": "Hot word bypass",
+            "data": {
+              "enable_hotword": "Enable Hot Word Bypass",
+              "hotword": "Custom Hot Word",
+              "hotword_min_confidence": "Hot Word Match Confidence"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Assist Canonicalizer Options",
         "description": "Configure settings and behavior for Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Fallback Conversation Agent",
-          "min_confidence": "Minimum Match Confidence",
-          "min_margin": "Base Confidence Margin",
-          "enable_hotword": "Enable Hot Word Bypass",
-          "hotword": "Custom Hot Word",
-          "hotword_min_confidence": "Hot Word Match Confidence",
-          "intent_routing_mode": "Intent routing",
-          "intent_routing_list": "Selected intents",
-          "intent_routing_allow_exact_match": "Allow exact matches locally"
+          "fallback_agent_id": "Fallback Conversation agent"
         },
-        "data_description": {
-          "intent_routing_mode": "Disable prefer_local_intents in your Assist pipeline so requests reach Assist Canonicalizer.",
-          "intent_routing_list": "A blacklist sends selected intents to the fallback agent. A whitelist sends all other intents to it.",
-          "intent_routing_allow_exact_match": "Keep a request local if Home Assistant recognizes the original text exactly, before any corrections."
+        "sections": {
+          "confidence": {
+            "name": "Confidence & margin",
+            "data": {
+              "min_confidence": "Minimum Match Confidence",
+              "min_margin": "Base Confidence Margin"
+            }
+          },
+          "intent_routing": {
+            "name": "Intent routing",
+            "data": {
+              "intent_routing_mode": "Intent routing",
+              "intent_routing_list": "Selected intents",
+              "intent_routing_allow_exact_match": "Allow exact matches locally"
+            },
+            "data_description": {
+              "intent_routing_mode": "Disable \"Prefer handling commands locally\" in your Assist pipeline so requests reach Assist Canonicalizer.",
+              "intent_routing_list": "A blacklist sends selected intents to the fallback agent. A whitelist sends all other intents to it.",
+              "intent_routing_allow_exact_match": "Keep a request local if Home Assistant recognizes the original text exactly, before any corrections."
+            }
+          },
+          "hotword": {
+            "name": "Hot word bypass",
+            "data": {
+              "enable_hotword": "Enable Hot Word Bypass",
+              "hotword": "Custom Hot Word",
+              "hotword_min_confidence": "Hot Word Match Confidence"
+            }
+          }
         }
       }
     },

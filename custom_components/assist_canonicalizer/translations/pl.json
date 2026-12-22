@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Skonfiguruj Assist Canonicalizer, aby wstępnie przetwarzać i kanonizować żądania Assist.",
         "data": {
-          "fallback_agent_id": "Zapasowy agent konwersacyjny",
-          "min_confidence": "Minimalna pewność dopasowania",
-          "min_margin": "Bazowy margines pewności",
-          "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
-          "hotword": "Własne słowo kluczowe",
-          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego",
-          "intent_routing_mode": "Kierowanie intencji",
-          "intent_routing_list": "Wybrane intencje",
-          "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+          "fallback_agent_id": "Agent konwersacji (zapasowy)"
         },
-        "data_description": {
-          "intent_routing_mode": "Wyłącz prefer_local_intents w potoku Assist, aby żądania trafiały do Assist Canonicalizer.",
-          "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
-          "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
+        "sections": {
+          "confidence": {
+            "name": "Pewność i margines",
+            "data": {
+              "min_confidence": "Minimalna pewność dopasowania",
+              "min_margin": "Bazowy margines pewności"
+            }
+          },
+          "intent_routing": {
+            "name": "Kierowanie intencji",
+            "data": {
+              "intent_routing_mode": "Kierowanie intencji",
+              "intent_routing_list": "Wybrane intencje",
+              "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+            },
+            "data_description": {
+              "intent_routing_mode": "Wyłącz \"Preferuje lokalną obsługę poleceń\" w Pipeline Asystenta, aby żądania trafiały do Assist Canonicalizer.",
+              "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
+              "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
+            }
+          },
+          "hotword": {
+            "name": "Słowo kluczowe",
+            "data": {
+              "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
+              "hotword": "Własne słowo kluczowe",
+              "hotword_min_confidence": "Pewność dopasowania słowa kluczowego"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Opcje Assist Canonicalizer",
         "description": "Skonfiguruj zachowanie i ustawienia Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Zapasowy agent konwersacyjny",
-          "min_confidence": "Minimalna pewność dopasowania",
-          "min_margin": "Bazowy margines pewności",
-          "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
-          "hotword": "Własne słowo kluczowe",
-          "hotword_min_confidence": "Pewność dopasowania słowa kluczowego",
-          "intent_routing_mode": "Kierowanie intencji",
-          "intent_routing_list": "Wybrane intencje",
-          "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+          "fallback_agent_id": "Agent konwersacji (zapasowy)"
         },
-        "data_description": {
-          "intent_routing_mode": "Wyłącz prefer_local_intents w potoku Assist, aby żądania trafiały do Assist Canonicalizer.",
-          "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
-          "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
+        "sections": {
+          "confidence": {
+            "name": "Pewność i margines",
+            "data": {
+              "min_confidence": "Minimalna pewność dopasowania",
+              "min_margin": "Bazowy margines pewności"
+            }
+          },
+          "intent_routing": {
+            "name": "Kierowanie intencji",
+            "data": {
+              "intent_routing_mode": "Kierowanie intencji",
+              "intent_routing_list": "Wybrane intencje",
+              "intent_routing_allow_exact_match": "Zezwalaj na lokalną obsługę dokładnych dopasowań"
+            },
+            "data_description": {
+              "intent_routing_mode": "Wyłącz \"Preferuje lokalną obsługę poleceń\" w Pipeline Asystenta, aby żądania trafiały do Assist Canonicalizer.",
+              "intent_routing_list": "Lista blokowanych intencji przekazuje wybrane intencje agentowi zapasowemu. Lista dozwolonych przekazuje mu wszystkie pozostałe.",
+              "intent_routing_allow_exact_match": "Obsłuż żądanie lokalnie, jeśli Home Assistant dokładnie rozpozna oryginalny tekst przed wprowadzeniem poprawek."
+            }
+          },
+          "hotword": {
+            "name": "Słowo kluczowe",
+            "data": {
+              "enable_hotword": "Włącz pomijanie za pomocą słowa kluczowego",
+              "hotword": "Własne słowo kluczowe",
+              "hotword_min_confidence": "Pewność dopasowania słowa kluczowego"
+            }
+          }
         }
       }
     },
@@ -70,11 +104,11 @@
   "services": {
     "set_fallback_agent": {
       "name": "Ustaw zapasowego agenta",
-      "description": "Zmienia zapasowego agenta konwersacyjnego używanego dla przyszłych żądań.",
+      "description": "Zmienia zapasowego agenta konwersacji używanego dla przyszłych żądań.",
       "fields": {
         "agent_id": {
-          "name": "Agent konwersacyjny",
-          "description": "Agent konwersacyjny używany, gdy Assist Canonicalizer przechodzi na tryb zapasowy."
+          "name": "Agent konwersacji",
+          "description": "Agent konwersacji używany, gdy Assist Canonicalizer przechodzi na tryb zapasowy."
         }
       }
     },

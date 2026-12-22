@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "配置 Assist Canonicalizer 以对 Assist 请求进行预处理和规范化。",
         "data": {
-          "fallback_agent_id": "备用对话代理",
-          "min_confidence": "最小匹配置信度",
-          "min_margin": "基准置信度裕量",
-          "enable_hotword": "启用热词绕过",
-          "hotword": "自定义热词",
-          "hotword_min_confidence": "热词匹配置信度",
-          "intent_routing_mode": "意图路由",
-          "intent_routing_list": "所选意图",
-          "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+          "fallback_agent_id": "备用对话代理"
         },
-        "data_description": {
-          "intent_routing_mode": "请在 Assist 管道中关闭 prefer_local_intents，以便将请求发送到 Assist Canonicalizer。",
-          "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
-          "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
+        "sections": {
+          "confidence": {
+            "name": "置信度与裕量",
+            "data": {
+              "min_confidence": "最小匹配置信度",
+              "min_margin": "基准置信度裕量"
+            }
+          },
+          "intent_routing": {
+            "name": "意图路由",
+            "data": {
+              "intent_routing_mode": "意图路由",
+              "intent_routing_list": "所选意图",
+              "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+            },
+            "data_description": {
+              "intent_routing_mode": "请在语音助手管道中关闭“首选本地处理命令”，以便将请求发送到 Assist Canonicalizer。",
+              "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
+              "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
+            }
+          },
+          "hotword": {
+            "name": "热词",
+            "data": {
+              "enable_hotword": "启用热词绕过",
+              "hotword": "自定义热词",
+              "hotword_min_confidence": "热词匹配置信度"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Assist Canonicalizer 选项",
         "description": "配置 Assist Canonicalizer 的设置和行为。",
         "data": {
-          "fallback_agent_id": "备用对话代理",
-          "min_confidence": "最小匹配置信度",
-          "min_margin": "基准置信度裕量",
-          "enable_hotword": "启用热词绕过",
-          "hotword": "自定义热词",
-          "hotword_min_confidence": "热词匹配置信度",
-          "intent_routing_mode": "意图路由",
-          "intent_routing_list": "所选意图",
-          "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+          "fallback_agent_id": "备用对话代理"
         },
-        "data_description": {
-          "intent_routing_mode": "请在 Assist 管道中关闭 prefer_local_intents，以便将请求发送到 Assist Canonicalizer。",
-          "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
-          "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
+        "sections": {
+          "confidence": {
+            "name": "置信度与裕量",
+            "data": {
+              "min_confidence": "最小匹配置信度",
+              "min_margin": "基准置信度裕量"
+            }
+          },
+          "intent_routing": {
+            "name": "意图路由",
+            "data": {
+              "intent_routing_mode": "意图路由",
+              "intent_routing_list": "所选意图",
+              "intent_routing_allow_exact_match": "允许在本地处理精确匹配的请求"
+            },
+            "data_description": {
+              "intent_routing_mode": "请在语音助手管道中关闭“首选本地处理命令”，以便将请求发送到 Assist Canonicalizer。",
+              "intent_routing_list": "黑名单模式将所选意图转交给备用代理，白名单模式则将其余意图转交给备用代理。",
+              "intent_routing_allow_exact_match": "如果 Home Assistant 在纠正文本前就能精确识别原文，则在本地处理该请求。"
+            }
+          },
+          "hotword": {
+            "name": "热词",
+            "data": {
+              "enable_hotword": "启用热词绕过",
+              "hotword": "自定义热词",
+              "hotword_min_confidence": "热词匹配置信度"
+            }
+          }
         }
       }
     },

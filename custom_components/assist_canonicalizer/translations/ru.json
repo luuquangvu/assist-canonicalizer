@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Настройте Assist Canonicalizer для предварительной обработки и канонизации запросов Assist.",
         "data": {
-          "fallback_agent_id": "Резервный диалоговый агент",
-          "min_confidence": "Минимальная уверенность совпадения",
-          "min_margin": "Базовый запас уверенности",
-          "enable_hotword": "Включить обход по горячему слову",
-          "hotword": "Пользовательское горячее слово",
-          "hotword_min_confidence": "Уверенность соответствия горячего слова",
-          "intent_routing_mode": "Маршрутизация намерений",
-          "intent_routing_list": "Выбранные намерения",
-          "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+          "fallback_agent_id": "Диалоговая система (резерв)"
         },
-        "data_description": {
-          "intent_routing_mode": "Отключите prefer_local_intents в конвейере Assist, чтобы запросы поступали в Assist Canonicalizer.",
-          "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
-          "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
+        "sections": {
+          "confidence": {
+            "name": "Уверенность и запас",
+            "data": {
+              "min_confidence": "Минимальная уверенность совпадения",
+              "min_margin": "Базовый запас уверенности"
+            }
+          },
+          "intent_routing": {
+            "name": "Маршрутизация намерений",
+            "data": {
+              "intent_routing_mode": "Маршрутизация намерений",
+              "intent_routing_list": "Выбранные намерения",
+              "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+            },
+            "data_description": {
+              "intent_routing_mode": "Отключите \"Предпочитать локальную обработку команд\" в разделе \"Обработчик Assist\", чтобы запросы поступали в Assist Canonicalizer.",
+              "intent_routing_list": "Список блокировки направляет резервной диалоговой системе выбранные намерения, а список разрешённых — все остальные.",
+              "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
+            }
+          },
+          "hotword": {
+            "name": "Горячее слово",
+            "data": {
+              "enable_hotword": "Включить обход по горячему слову",
+              "hotword": "Пользовательское горячее слово",
+              "hotword_min_confidence": "Уверенность соответствия горячего слова"
+            }
+          }
         }
       }
     },
@@ -27,7 +44,7 @@
     },
     "error": {
       "intent_routing_empty": "Выберите хотя бы одно намерение.",
-      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
+      "intent_routing_fallback": "Выберите доступную резервную диалоговую систему, кроме Home Assistant и Assist Canonicalizer."
     }
   },
   "options": {
@@ -36,26 +53,43 @@
         "title": "Параметры Assist Canonicalizer",
         "description": "Настройте поведение и параметры Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Резервный диалоговый агент",
-          "min_confidence": "Минимальная уверенность совпадения",
-          "min_margin": "Базовый запас уверенности",
-          "enable_hotword": "Включить обход по горячему слову",
-          "hotword": "Пользовательское горячее слово",
-          "hotword_min_confidence": "Уверенность соответствия горячего слова",
-          "intent_routing_mode": "Маршрутизация намерений",
-          "intent_routing_list": "Выбранные намерения",
-          "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+          "fallback_agent_id": "Диалоговая система (резерв)"
         },
-        "data_description": {
-          "intent_routing_mode": "Отключите prefer_local_intents в конвейере Assist, чтобы запросы поступали в Assist Canonicalizer.",
-          "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
-          "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
+        "sections": {
+          "confidence": {
+            "name": "Уверенность и запас",
+            "data": {
+              "min_confidence": "Минимальная уверенность совпадения",
+              "min_margin": "Базовый запас уверенности"
+            }
+          },
+          "intent_routing": {
+            "name": "Маршрутизация намерений",
+            "data": {
+              "intent_routing_mode": "Маршрутизация намерений",
+              "intent_routing_list": "Выбранные намерения",
+              "intent_routing_allow_exact_match": "Разрешить локальную обработку точных совпадений"
+            },
+            "data_description": {
+              "intent_routing_mode": "Отключите \"Предпочитать локальную обработку команд\" в разделе \"Обработчик Assist\", чтобы запросы поступали в Assist Canonicalizer.",
+              "intent_routing_list": "Список блокировки направляет резервной диалоговой системе выбранные намерения, а список разрешённых — все остальные.",
+              "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
+            }
+          },
+          "hotword": {
+            "name": "Горячее слово",
+            "data": {
+              "enable_hotword": "Включить обход по горячему слову",
+              "hotword": "Пользовательское горячее слово",
+              "hotword_min_confidence": "Уверенность соответствия горячего слова"
+            }
+          }
         }
       }
     },
     "error": {
       "intent_routing_empty": "Выберите хотя бы одно намерение.",
-      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
+      "intent_routing_fallback": "Выберите доступную резервную диалоговую систему, кроме Home Assistant и Assist Canonicalizer."
     }
   },
   "selector": {
@@ -69,12 +103,12 @@
   },
   "services": {
     "set_fallback_agent": {
-      "name": "Назначить резервного агента",
-      "description": "Изменяет резервного агента разговора для последующих запросов.",
+      "name": "Назначить резервную диалоговую систему",
+      "description": "Изменяет резервную диалоговую систему для последующих запросов.",
       "fields": {
         "agent_id": {
-          "name": "Агент разговора",
-          "description": "Агент разговора, используемый при переходе Assist Canonicalizer на резервную обработку."
+          "name": "Диалоговая система",
+          "description": "Диалоговая система, используемая при переходе Assist Canonicalizer на резервную обработку."
         }
       }
     },

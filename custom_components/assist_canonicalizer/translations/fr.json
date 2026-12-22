@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configurez Assist Canonicalizer pour prétraiter et canoniser les requêtes Assist.",
         "data": {
-          "fallback_agent_id": "Agent de conversation de secours",
-          "min_confidence": "Confiance minimale de correspondance",
-          "min_margin": "Marge de confiance de base",
-          "enable_hotword": "Activer le contournement par mot-clé",
-          "hotword": "Mot-clé personnalisé",
-          "hotword_min_confidence": "Confiance de correspondance du mot-clé",
-          "intent_routing_mode": "Routage des intentions",
-          "intent_routing_list": "Intentions sélectionnées",
-          "intent_routing_allow_exact_match": "Autoriser les correspondances exactes en local"
+          "fallback_agent_id": "Agent de conversation de secours"
         },
-        "data_description": {
-          "intent_routing_mode": "Désactivez prefer_local_intents dans votre pipeline Assist pour que les requêtes parviennent à Assist Canonicalizer.",
-          "intent_routing_list": "La liste de blocage envoie les intentions sélectionnées à l’agent de secours. La liste d’autorisation lui envoie toutes les autres.",
-          "intent_routing_allow_exact_match": "Traiter la requête localement si Home Assistant reconnaît exactement le texte d’origine avant toute correction."
+        "sections": {
+          "confidence": {
+            "name": "Confiance et marge",
+            "data": {
+              "min_confidence": "Confiance minimale de correspondance",
+              "min_margin": "Marge de confiance de base"
+            }
+          },
+          "intent_routing": {
+            "name": "Routage des intentions",
+            "data": {
+              "intent_routing_mode": "Routage des intentions",
+              "intent_routing_list": "Intentions sélectionnées",
+              "intent_routing_allow_exact_match": "Autoriser les correspondances exactes en local"
+            },
+            "data_description": {
+              "intent_routing_mode": "Désactivez \"Préférer gérer les commandes localement\" dans votre Pipeline d'Assist pour que les requêtes parviennent à Assist Canonicalizer.",
+              "intent_routing_list": "La liste de blocage envoie les intentions sélectionnées à l’agent de secours. La liste d’autorisation lui envoie toutes les autres.",
+              "intent_routing_allow_exact_match": "Traiter la requête localement si Home Assistant reconnaît exactement le texte d’origine avant toute correction."
+            }
+          },
+          "hotword": {
+            "name": "Mot-clé",
+            "data": {
+              "enable_hotword": "Activer le contournement par mot-clé",
+              "hotword": "Mot-clé personnalisé",
+              "hotword_min_confidence": "Confiance de correspondance du mot-clé"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Options d'Assist Canonicalizer",
         "description": "Configurez le comportement et les paramètres d'Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Agent de conversation de secours",
-          "min_confidence": "Confiance minimale de correspondance",
-          "min_margin": "Marge de confiance de base",
-          "enable_hotword": "Activer le contournement par mot-clé",
-          "hotword": "Mot-clé personnalisé",
-          "hotword_min_confidence": "Confiance de correspondance du mot-clé",
-          "intent_routing_mode": "Routage des intentions",
-          "intent_routing_list": "Intentions sélectionnées",
-          "intent_routing_allow_exact_match": "Autoriser les correspondances exactes en local"
+          "fallback_agent_id": "Agent de conversation de secours"
         },
-        "data_description": {
-          "intent_routing_mode": "Désactivez prefer_local_intents dans votre pipeline Assist pour que les requêtes parviennent à Assist Canonicalizer.",
-          "intent_routing_list": "La liste de blocage envoie les intentions sélectionnées à l’agent de secours. La liste d’autorisation lui envoie toutes les autres.",
-          "intent_routing_allow_exact_match": "Traiter la requête localement si Home Assistant reconnaît exactement le texte d’origine avant toute correction."
+        "sections": {
+          "confidence": {
+            "name": "Confiance et marge",
+            "data": {
+              "min_confidence": "Confiance minimale de correspondance",
+              "min_margin": "Marge de confiance de base"
+            }
+          },
+          "intent_routing": {
+            "name": "Routage des intentions",
+            "data": {
+              "intent_routing_mode": "Routage des intentions",
+              "intent_routing_list": "Intentions sélectionnées",
+              "intent_routing_allow_exact_match": "Autoriser les correspondances exactes en local"
+            },
+            "data_description": {
+              "intent_routing_mode": "Désactivez \"Préférer gérer les commandes localement\" dans votre Pipeline d'Assist pour que les requêtes parviennent à Assist Canonicalizer.",
+              "intent_routing_list": "La liste de blocage envoie les intentions sélectionnées à l’agent de secours. La liste d’autorisation lui envoie toutes les autres.",
+              "intent_routing_allow_exact_match": "Traiter la requête localement si Home Assistant reconnaît exactement le texte d’origine avant toute correction."
+            }
+          },
+          "hotword": {
+            "name": "Mot-clé",
+            "data": {
+              "enable_hotword": "Activer le contournement par mot-clé",
+              "hotword": "Mot-clé personnalisé",
+              "hotword_min_confidence": "Confiance de correspondance du mot-clé"
+            }
+          }
         }
       }
     },

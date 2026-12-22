@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configura Assist Canonicalizer per preelaborare e canonizzare le richieste Assist.",
         "data": {
-          "fallback_agent_id": "Agente di conversazione di fallback",
-          "min_confidence": "Confidenza minima di corrispondenza",
-          "min_margin": "Margine di confidenza di base",
-          "enable_hotword": "Abilita bypass con parola di attivazione",
-          "hotword": "Parola di attivazione personalizzata",
-          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione",
-          "intent_routing_mode": "Instradamento degli intenti",
-          "intent_routing_list": "Intenti selezionati",
-          "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+          "fallback_agent_id": "Agente conversazione di fallback"
         },
-        "data_description": {
-          "intent_routing_mode": "Disattiva prefer_local_intents nella pipeline di Assist affinché le richieste raggiungano Assist Canonicalizer.",
-          "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
-          "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
+        "sections": {
+          "confidence": {
+            "name": "Confidenza e margine",
+            "data": {
+              "min_confidence": "Confidenza minima di corrispondenza",
+              "min_margin": "Margine di confidenza di base"
+            }
+          },
+          "intent_routing": {
+            "name": "Instradamento degli intenti",
+            "data": {
+              "intent_routing_mode": "Instradamento degli intenti",
+              "intent_routing_list": "Intenti selezionati",
+              "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+            },
+            "data_description": {
+              "intent_routing_mode": "Disattiva \"Preferire la gestione dei comandi in locale\" nella Sequenza di elaborazione di Assist affinché le richieste raggiungano Assist Canonicalizer.",
+              "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
+              "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
+            }
+          },
+          "hotword": {
+            "name": "Parola di attivazione",
+            "data": {
+              "enable_hotword": "Abilita bypass con parola di attivazione",
+              "hotword": "Parola di attivazione personalizzata",
+              "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Opzioni di Assist Canonicalizer",
         "description": "Configura il comportamento e le impostazioni di Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Agente di conversazione di fallback",
-          "min_confidence": "Confidenza minima di corrispondenza",
-          "min_margin": "Margine di confidenza di base",
-          "enable_hotword": "Abilita bypass con parola di attivazione",
-          "hotword": "Parola di attivazione personalizzata",
-          "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione",
-          "intent_routing_mode": "Instradamento degli intenti",
-          "intent_routing_list": "Intenti selezionati",
-          "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+          "fallback_agent_id": "Agente conversazione di fallback"
         },
-        "data_description": {
-          "intent_routing_mode": "Disattiva prefer_local_intents nella pipeline di Assist affinché le richieste raggiungano Assist Canonicalizer.",
-          "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
-          "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
+        "sections": {
+          "confidence": {
+            "name": "Confidenza e margine",
+            "data": {
+              "min_confidence": "Confidenza minima di corrispondenza",
+              "min_margin": "Margine di confidenza di base"
+            }
+          },
+          "intent_routing": {
+            "name": "Instradamento degli intenti",
+            "data": {
+              "intent_routing_mode": "Instradamento degli intenti",
+              "intent_routing_list": "Intenti selezionati",
+              "intent_routing_allow_exact_match": "Consenti corrispondenze esatte in locale"
+            },
+            "data_description": {
+              "intent_routing_mode": "Disattiva \"Preferire la gestione dei comandi in locale\" nella Sequenza di elaborazione di Assist affinché le richieste raggiungano Assist Canonicalizer.",
+              "intent_routing_list": "La lista di blocco invia gli intenti selezionati all’agente di fallback. La lista di autorizzazione gli invia tutti gli altri.",
+              "intent_routing_allow_exact_match": "Elabora la richiesta in locale se Home Assistant riconosce esattamente il testo originale prima di qualsiasi correzione."
+            }
+          },
+          "hotword": {
+            "name": "Parola di attivazione",
+            "data": {
+              "enable_hotword": "Abilita bypass con parola di attivazione",
+              "hotword": "Parola di attivazione personalizzata",
+              "hotword_min_confidence": "Confidenza di corrispondenza parola di attivazione"
+            }
+          }
         }
       }
     },
@@ -70,11 +104,11 @@
   "services": {
     "set_fallback_agent": {
       "name": "Imposta agente di fallback",
-      "description": "Modifica l'agente di conversazione di fallback utilizzato per le richieste future.",
+      "description": "Modifica l'agente conversazione di fallback utilizzato per le richieste future.",
       "fields": {
         "agent_id": {
-          "name": "Agente di conversazione",
-          "description": "L'agente di conversazione da utilizzare quando Assist Canonicalizer ricorre al fallback."
+          "name": "Agente conversazione",
+          "description": "L'agente conversazione da utilizzare quando Assist Canonicalizer ricorre al fallback."
         }
       }
     },

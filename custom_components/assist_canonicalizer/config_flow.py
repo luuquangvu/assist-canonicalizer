@@ -10,6 +10,7 @@ from homeassistant.components.conversation.const import DATA_COMPONENT, HOME_ASS
 from homeassistant.components.conversation.entity import ConversationEntity
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import SectionConfig, section
 from homeassistant.helpers import intent
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -38,6 +39,12 @@ from .ha_compat import vol
 from .intent_routing import agent_belongs_to_entry, is_valid_routing_fallback, routing_intents
 from .utils import normalize_hotword_list
 
+_SECTION_CONFIDENCE = "confidence"
+_SECTION_INTENT_ROUTING = "intent_routing"
+_SECTION_HOTWORD = "hotword"
+_CONFIG_SECTION_KEYS = frozenset({_SECTION_CONFIDENCE, _SECTION_INTENT_ROUTING, _SECTION_HOTWORD})
+_CONFIG_KEYS = frozenset(key.value for key in ConfigKey)
+
 
 class AssistCanonicalizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the Assist Canonicalizer config flow."""
@@ -50,11 +57,12 @@ class AssistCanonicalizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create a single Assist Canonicalizer config entry."""
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
-        errors = _routing_errors(self.hass, None, user_input or {})
-        if user_input is not None and not errors:
-            return self.async_create_entry(title=NAME, data=user_input)
+        values = _flatten_config_values(user_input) if user_input is not None else None
+        errors = _routing_errors(self.hass, None, values or {})
+        if values is not None and not errors:
+            return self.async_create_entry(title=NAME, data=values)
         return self.async_show_form(
-            step_id="user", data_schema=_config_schema(self.hass, user_input), errors=errors or None
+            step_id="user", data_schema=_config_schema(self.hass, values), errors=errors or None
         )
 
     @staticmethod
@@ -79,10 +87,11 @@ class AssistCanonicalizerOptionsFlow(config_entries.OptionsFlow):
         current = {**self._config_entry.data, **self._config_entry.options}
         errors: dict[str, str] = {}
         if user_input is not None:
-            current.update(user_input)
+            submitted = _flatten_config_values(user_input)
+            current.update(submitted)
             errors = _routing_errors(self.hass, self._config_entry, current)
             if not errors:
-                options = {**self._config_entry.options, **user_input}
+                options = {**self._config_entry.options, **submitted}
                 return self.async_create_entry(title="", data=options)
         return self.async_show_form(
             step_id="init",
@@ -93,6 +102,24 @@ class AssistCanonicalizerOptionsFlow(config_entries.OptionsFlow):
         )
 
 
+def _flatten_config_values(values: Mapping[str, object]) -> dict[str, object]:
+    """Flatten section form values into the stored flat configuration keys."""
+    flattened: dict[str, object] = {}
+    for key, value in values.items():
+        if str(key) in _CONFIG_SECTION_KEYS and isinstance(value, Mapping):
+            for nested_key, nested_value in value.items():
+                nested_key_value = str(nested_key)
+                if nested_key_value in _CONFIG_KEYS:
+                    flattened[nested_key_value] = nested_value
+    for key, value in values.items():
+        key_value = str(key)
+        if key_value in _CONFIG_SECTION_KEYS and isinstance(value, Mapping):
+            continue
+        if key_value in _CONFIG_KEYS:
+            flattened[key_value] = value
+    return flattened
+
+
 def _routing_errors(
     hass: HomeAssistant, entry: config_entries.ConfigEntry | None, values: Mapping[str, object]
 ) -> dict[str, str]:
@@ -101,7 +128,7 @@ def _routing_errors(
     mode = values.get(ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED)
     if mode != IntentRoutingMode.DISABLED:
         if not routing_intents(values.get(ConfigKey.INTENT_ROUTING_LIST)):
-            errors[ConfigKey.INTENT_ROUTING_LIST.value] = "intent_routing_empty"
+            errors[_SECTION_INTENT_ROUTING] = "intent_routing_empty"
         if not is_valid_routing_fallback(hass, entry, values.get(ConfigKey.FALLBACK_AGENT_ID)):
             errors[ConfigKey.FALLBACK_AGENT_ID.value] = "intent_routing_fallback"
     return errors
@@ -113,13 +140,25 @@ def _config_schema(
     *,
     exclude_agent_id: str | None = None,
 ) -> vol.Schema:
-    """Return config schema for fallback agent and confidence options."""
+    """Return config schema grouped into confidence, routing, and hot word sections."""
     defaults = defaults or {}
     fallback_default = str(defaults.get(ConfigKey.FALLBACK_AGENT_ID, "") or HOME_ASSISTANT_AGENT)
+    min_confidence_default = defaults.get(ConfigKey.MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE)
+    min_margin_default = defaults.get(ConfigKey.MIN_MARGIN, DEFAULT_MIN_MARGIN)
+    routing_mode_default = defaults.get(
+        ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED.value
+    )
+    allow_exact_match_default = defaults.get(ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH, False)
     raw_hotword = defaults.get(ConfigKey.HOTWORD, DEFAULT_HOTWORD)
     hotword_default = normalize_hotword_list(raw_hotword)
+    enable_hotword_default = defaults.get(ConfigKey.ENABLE_HOTWORD, DEFAULT_ENABLE_HOTWORD)
+    hotword_min_confidence_default = defaults.get(
+        ConfigKey.HOTWORD_MIN_CONFIDENCE,
+        DEFAULT_HOTWORD_MIN_CONFIDENCE,
+    )
     selected = routing_intents(defaults.get(ConfigKey.INTENT_ROUTING_LIST))
     registered = {handler.intent_type for handler in intent.async_get(hass)}
+    section_options = SectionConfig(collapsed=False)
     return vol.Schema(
         {
             vol.Optional(
@@ -137,79 +176,121 @@ def _config_schema(
                 )
             ),
             vol.Optional(
-                ConfigKey.INTENT_ROUTING_MODE.value,
-                default=defaults.get(
-                    ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED.value
+                _SECTION_CONFIDENCE,
+                default={
+                    ConfigKey.MIN_CONFIDENCE.value: min_confidence_default,
+                    ConfigKey.MIN_MARGIN.value: min_margin_default,
+                },
+            ): section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            ConfigKey.MIN_CONFIDENCE.value,
+                            default=min_confidence_default,
+                        ): NumberSelector(
+                            NumberSelectorConfig(
+                                min=0.0,
+                                max=1.0,
+                                step=0.01,
+                                mode=NumberSelectorMode.BOX,
+                            )
+                        ),
+                        vol.Optional(
+                            ConfigKey.MIN_MARGIN.value,
+                            default=min_margin_default,
+                        ): NumberSelector(
+                            NumberSelectorConfig(
+                                min=0.0,
+                                max=1.0,
+                                step=0.01,
+                                mode=NumberSelectorMode.BOX,
+                            )
+                        ),
+                    }
                 ),
-            ): SelectSelector(
-                SelectSelectorConfig(
-                    options=[mode.value for mode in IntentRoutingMode],
-                    mode=SelectSelectorMode.DROPDOWN,
-                    translation_key=ConfigKey.INTENT_ROUTING_MODE.value,
-                )
-            ),
-            vol.Optional(ConfigKey.INTENT_ROUTING_LIST.value, default=selected): SelectSelector(
-                SelectSelectorConfig(
-                    options=[
-                        {
-                            "value": name,
-                            "label": name if name in registered else f"{name} (Unavailable)",
-                        }
-                        for name in sorted(registered.union(selected), key=str.casefold)
-                    ],
-                    mode=SelectSelectorMode.DROPDOWN,
-                    multiple=True,
-                )
+                section_options,
             ),
             vol.Optional(
-                ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH.value,
-                default=defaults.get(ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH, False),
-            ): BooleanSelector(),
-            vol.Optional(
-                ConfigKey.MIN_CONFIDENCE.value,
-                default=defaults.get(ConfigKey.MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=0.0,
-                    max=1.0,
-                    step=0.01,
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Optional(
-                ConfigKey.MIN_MARGIN.value,
-                default=defaults.get(ConfigKey.MIN_MARGIN, DEFAULT_MIN_MARGIN),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=0.0,
-                    max=1.0,
-                    step=0.01,
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Optional(
-                ConfigKey.ENABLE_HOTWORD.value,
-                default=defaults.get(ConfigKey.ENABLE_HOTWORD, DEFAULT_ENABLE_HOTWORD),
-            ): BooleanSelector(),
-            vol.Optional(
-                ConfigKey.HOTWORD.value,
-                default=hotword_default,
-            ): TextSelector(TextSelectorConfig(multiple=True)),
-            vol.Optional(
-                ConfigKey.HOTWORD_MIN_CONFIDENCE.value,
-                default=defaults.get(
-                    ConfigKey.HOTWORD_MIN_CONFIDENCE,
-                    DEFAULT_HOTWORD_MIN_CONFIDENCE,
+                _SECTION_INTENT_ROUTING,
+                default={
+                    ConfigKey.INTENT_ROUTING_MODE.value: routing_mode_default,
+                    ConfigKey.INTENT_ROUTING_LIST.value: selected,
+                    ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH.value: allow_exact_match_default,
+                },
+            ): section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            ConfigKey.INTENT_ROUTING_MODE.value,
+                            default=routing_mode_default,
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=[mode.value for mode in IntentRoutingMode],
+                                mode=SelectSelectorMode.DROPDOWN,
+                                translation_key=ConfigKey.INTENT_ROUTING_MODE.value,
+                            )
+                        ),
+                        vol.Optional(
+                            ConfigKey.INTENT_ROUTING_LIST.value,
+                            default=selected,
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=[
+                                    {
+                                        "value": name,
+                                        "label": (
+                                            name if name in registered else f"{name} (Unavailable)"
+                                        ),
+                                    }
+                                    for name in sorted(registered.union(selected), key=str.casefold)
+                                ],
+                                mode=SelectSelectorMode.DROPDOWN,
+                                multiple=True,
+                            )
+                        ),
+                        vol.Optional(
+                            ConfigKey.INTENT_ROUTING_ALLOW_EXACT_MATCH.value,
+                            default=allow_exact_match_default,
+                        ): BooleanSelector(),
+                    }
                 ),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=0.0,
-                    max=1.0,
-                    step=0.01,
-                    mode=NumberSelectorMode.BOX,
-                )
+                section_options,
             ),
-        }
+            vol.Optional(
+                _SECTION_HOTWORD,
+                default={
+                    ConfigKey.ENABLE_HOTWORD.value: enable_hotword_default,
+                    ConfigKey.HOTWORD.value: hotword_default,
+                    ConfigKey.HOTWORD_MIN_CONFIDENCE.value: hotword_min_confidence_default,
+                },
+            ): section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            ConfigKey.ENABLE_HOTWORD.value,
+                            default=enable_hotword_default,
+                        ): BooleanSelector(),
+                        vol.Optional(
+                            ConfigKey.HOTWORD.value,
+                            default=hotword_default,
+                        ): TextSelector(TextSelectorConfig(multiple=True)),
+                        vol.Optional(
+                            ConfigKey.HOTWORD_MIN_CONFIDENCE.value,
+                            default=hotword_min_confidence_default,
+                        ): NumberSelector(
+                            NumberSelectorConfig(
+                                min=0.0,
+                                max=1.0,
+                                step=0.01,
+                                mode=NumberSelectorMode.BOX,
+                            )
+                        ),
+                    }
+                ),
+                section_options,
+            ),
+        },
+        extra=vol.ALLOW_EXTRA,
     )
 
 

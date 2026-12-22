@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configureer Assist Canonicalizer om Assist-verzoeken voor te verwerken en te canoniseren.",
         "data": {
-          "fallback_agent_id": "Fallback-gespreksagent",
-          "min_confidence": "Minimale matchbetrouwbaarheid",
-          "min_margin": "Basisbetrouwbaarheidsmarge",
-          "enable_hotword": "Hotword-bypass inschakelen",
-          "hotword": "Aangepast hotword",
-          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid",
-          "intent_routing_mode": "Routering van intenties",
-          "intent_routing_list": "Geselecteerde intenties",
-          "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+          "fallback_agent_id": "Fallback-gespreksagent"
         },
-        "data_description": {
-          "intent_routing_mode": "Schakel prefer_local_intents uit in je Assist-pijplijn zodat verzoeken Assist Canonicalizer bereiken.",
-          "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
-          "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
+        "sections": {
+          "confidence": {
+            "name": "Betrouwbaarheid en marge",
+            "data": {
+              "min_confidence": "Minimale matchbetrouwbaarheid",
+              "min_margin": "Basisbetrouwbaarheidsmarge"
+            }
+          },
+          "intent_routing": {
+            "name": "Routering van intenties",
+            "data": {
+              "intent_routing_mode": "Routering van intenties",
+              "intent_routing_list": "Geselecteerde intenties",
+              "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+            },
+            "data_description": {
+              "intent_routing_mode": "Schakel \"Opdrachten bij voorkeur lokaal verwerken\" uit in je Assist-pipeline zodat verzoeken Assist Canonicalizer bereiken.",
+              "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
+              "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
+            }
+          },
+          "hotword": {
+            "name": "Hotword",
+            "data": {
+              "enable_hotword": "Hotword-bypass inschakelen",
+              "hotword": "Aangepast hotword",
+              "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Assist Canonicalizer-opties",
         "description": "Configureer het gedrag en de instellingen voor Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Fallback-gespreksagent",
-          "min_confidence": "Minimale matchbetrouwbaarheid",
-          "min_margin": "Basisbetrouwbaarheidsmarge",
-          "enable_hotword": "Hotword-bypass inschakelen",
-          "hotword": "Aangepast hotword",
-          "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid",
-          "intent_routing_mode": "Routering van intenties",
-          "intent_routing_list": "Geselecteerde intenties",
-          "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+          "fallback_agent_id": "Fallback-gespreksagent"
         },
-        "data_description": {
-          "intent_routing_mode": "Schakel prefer_local_intents uit in je Assist-pijplijn zodat verzoeken Assist Canonicalizer bereiken.",
-          "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
-          "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
+        "sections": {
+          "confidence": {
+            "name": "Betrouwbaarheid en marge",
+            "data": {
+              "min_confidence": "Minimale matchbetrouwbaarheid",
+              "min_margin": "Basisbetrouwbaarheidsmarge"
+            }
+          },
+          "intent_routing": {
+            "name": "Routering van intenties",
+            "data": {
+              "intent_routing_mode": "Routering van intenties",
+              "intent_routing_list": "Geselecteerde intenties",
+              "intent_routing_allow_exact_match": "Exacte overeenkomsten lokaal toestaan"
+            },
+            "data_description": {
+              "intent_routing_mode": "Schakel \"Opdrachten bij voorkeur lokaal verwerken\" uit in je Assist-pipeline zodat verzoeken Assist Canonicalizer bereiken.",
+              "intent_routing_list": "De blokkeerlijst stuurt geselecteerde intenties naar de fallback-agent. De lijst met toegestane intenties stuurt alle andere intenties door.",
+              "intent_routing_allow_exact_match": "Verwerk het verzoek lokaal als Home Assistant de oorspronkelijke tekst vóór correctie exact herkent."
+            }
+          },
+          "hotword": {
+            "name": "Hotword",
+            "data": {
+              "enable_hotword": "Hotword-bypass inschakelen",
+              "hotword": "Aangepast hotword",
+              "hotword_min_confidence": "Hotword-overeenkomst betrouwbaarheid"
+            }
+          }
         }
       }
     },

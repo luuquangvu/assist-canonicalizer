@@ -30,7 +30,7 @@ People do not always phrase the same request in the same way. Word order, filler
   - [Intent routing](#intent-routing)
   - [How It Works](#how-it-works)
   - [Benchmark Results](#benchmark-results)
-  - [Developer Tools Actions](#developer-tools-actions)
+  - [Actions in Tools](#actions-in-tools)
     - [Set Fallback Agent](#set-fallback-agent)
     - [Test Match](#test-match)
     - [Rebuild Index](#rebuild-index)
@@ -58,7 +58,7 @@ People do not always phrase the same request in the same way. Word order, filler
 - **Configurable Confidence Gates**: Fine-tune match acceptance with **Minimum Match Confidence** and **Base Confidence Margin** thresholds. Exact lexical matches and other strong-evidence policies can reduce the required margin; if no earlier relaxation applies, competing actions, including known opposing actions, must clear the full configured margin.
 - **Hot Word Bypass**: Optionally specify custom trigger phrases (e.g. `"Ask AI"`). When asking difficult questions, complex inquiries, or open-ended prompts, this prevents the ranking system from accidentally misclassifying them into unintended smart home commands, stripping the hot word prefix and routing the clean prompt directly to your configured fallback conversation agent (such as an LLM agent).
 - **Live Recognition Preflight and Bounded Recovery**: Verifies whether a matched sentence is executable using Home Assistant's native intent parser before triggering an action. The engine tests up to three high-confidence candidates before falling back and allows one recovery attempt if a command is rejected before the handler runs.
-- **Developer Tools Actions**: Six actions (`set_fallback_agent`, `test_match`, `rebuild_index`, `clear_index`, `diagnostics`, and `dump_candidates`) provide dynamic fallback routing, ranking details, index summaries, diagnostics, and manual index lifecycle controls from Home Assistant's standard Actions panel.
+- **Actions in Tools**: Six actions (`set_fallback_agent`, `test_match`, `rebuild_index`, `clear_index`, `diagnostics`, and `dump_candidates`) provide dynamic fallback routing, ranking details, index summaries, diagnostics, and manual index lifecycle controls from Home Assistant's standard **Tools** > **Actions** panel.
 - **Per-Language Isolation**: Maintains a dedicated candidate index for each language, with automatic language variant matching against Home Assistant's supported language list. Slot values are dynamically expanded per language.
 - **Bounded Resource Use**: Applies candidate limits per intent and ranking pass, together with sparse query-time registry lookups. This keeps memory use predictable while retaining dynamic entity names and aliases for matching.
 - **Local Canonicalization**: Normalization, indexing, ranking, and recovery checks run inside your Home Assistant instance. The integration itself sends no telemetry and makes no cloud requests; any external processing depends on the fallback agent you configure.
@@ -101,13 +101,13 @@ People do not always phrase the same request in the same way. Word order, filler
 
 ## Setup and Configuration
 
-1. Go to **Settings** > **Devices & Services**.
-2. Click **Add Integration** and search for **Assist Canonicalizer**.
-3. Select the **Fallback Conversation Agent**. When the canonicalizer cannot safely complete a request, it sends the original text to this agent for a second chance. For the best chance of recovery, choose an agent that interprets language differently, such as an LLM-based conversation agent. The built-in Home Assistant agent is also supported, but it may encounter the same limitation that led to fallback.
+1. Go to **Settings** > **Devices & services**.
+2. Click **Add integration** and search for **Assist Canonicalizer**.
+3. Select the **Fallback Conversation agent**. When the canonicalizer cannot safely complete a request, it sends the original text to this agent for a second chance. For the best chance of recovery, choose an agent that interprets language differently, such as an LLM-based conversation agent. The built-in Home Assistant agent is also supported, but it may encounter the same limitation that led to fallback.
 4. Set the **Minimum Match Confidence**. A candidate's weighted final score must meet this threshold to be accepted. Start with the default and use **Test Match** to inspect real scores before adjusting it.
 5. Set the **Base Confidence Margin**. This defines the normal required gap in scores between the top match and the next best alternative (with a different intent), preventing execution when a command is ambiguous. Exact lexical matches and other strong-evidence policies can reduce or bypass this requirement before action competition is evaluated. If no earlier relaxation applies, competing actions, including known opposing actions such as turn on vs. turn off, must clear the full configured value.
 6. _(Optional)_ Configure **Hot Word Bypass**: Enable the toggle and add your custom trigger words or phrases (e.g. `"Ask AI"`). For complex questions, open-ended conversational prompts, or general inquiries, matching a hot word prefix with high confidence (default $\ge 0.85$) prevents the ranking system from misclassifying them as unintended smart home actions, stripping the prefix and directly forwarding the clean command to your configurable fallback conversation agent.
-7. Go to **Settings** > **Voice assistants** and open your Assist pipeline. Under **Conversation agents**, select **Assist Canonicalizer** from the agent list.
+7. Go to **Settings** > **Voice assistants**, open your **Assist pipeline**, and under **Conversation agent**, select **Assist Canonicalizer** from the agent list.
 
 > [!IMPORTANT]
 > **Without completing the above steps, Assist Canonicalizer will not process any commands.** The integration only activates when it is part of the active Assist pipeline.
@@ -136,14 +136,14 @@ Choose at least one intent and a separate fallback agent for either active mode.
 The optional **exact-match exception** allows a restricted intent when Home Assistant strictly recognizes it in the original request. A corrected sentence or a ranking score of 1.0 alone cannot grant this exception. A wildcard such as a song title can still match the grammar exactly. Leave the exception off to always forward those requests.
 
 > [!IMPORTANT]
-> Turn off `prefer_local_intents` in your Assist pipeline for full control. Home Assistant can otherwise execute a matching intent before this agent receives it. Sentence automations retain their priority. Hot Word Bypass still runs first inside the agent and strips its prefix. Intent routing checks the original input and any proposed local execution, including recovery. If a possible execution is blocked, the original input goes to fallback. **Test Match** reports lexical scores only; check diagnostics for `intent_routing_bypass`.
+> Turn off **Prefer handling commands locally** in your **Assist pipeline** for full control. Home Assistant can otherwise execute a matching intent before this agent receives it. Sentence automations retain their priority. Hot Word Bypass still runs first inside the agent and strips its prefix. Intent routing checks the original input and any proposed local execution, including recovery. If a possible execution is blocked, the original input goes to fallback. **Test Match** reports lexical scores only; check diagnostics for `intent_routing_bypass`.
 
 ## How It Works
 
-How requests reach Assist Canonicalizer depends on your Assist pipeline's **prefer_local_intents** setting:
+How requests reach Assist Canonicalizer depends on your **Assist pipeline**'s **Prefer handling commands locally** setting:
 
-- **When `prefer_local_intents` is enabled (Home Assistant default)**: Home Assistant tests its built-in HassIL parser first. Exact matches to built-in sentence templates are executed directly by Home Assistant without invoking this integration. Any queries that HassIL cannot match (including normal smart home commands with typos, reordered words, or paraphrased phrasing, as well as questions prefixed with a custom hot word like `"Ask AI, what is quantum physics?"`) are handed off to Assist Canonicalizer to be canonicalized or forwarded to fallback.
-- **When `prefer_local_intents` is disabled**: Home Assistant routes all queries directly to Assist Canonicalizer. The integration evaluates **Hot Word Bypass** first, runs an internal shortcut to HassIL for standard commands, and proceeds to multi-signal lexical ranking for everything else.
+- **When Prefer handling commands locally is enabled (Home Assistant default)**: Home Assistant tests its built-in HassIL parser first. Exact matches to built-in sentence templates are executed directly by Home Assistant without invoking this integration. Any queries that HassIL cannot match (including normal smart home commands with typos, reordered words, or paraphrased phrasing, as well as questions prefixed with a custom hot word like `"Ask AI, what is quantum physics?"`) are handed off to Assist Canonicalizer to be canonicalized or forwarded to fallback.
+- **When Prefer handling commands locally is disabled**: Home Assistant routes all queries directly to Assist Canonicalizer. The integration evaluates **Hot Word Bypass** first, runs an internal shortcut to HassIL for standard commands, and proceeds to multi-signal lexical ranking for everything else.
 
 Inside Assist Canonicalizer, the execution flow is as follows:
 
@@ -178,7 +178,7 @@ flowchart TD
 
 1. **Hot Word Bypass (Optional)**: Note that this differs from a hardware wake word (such as _Okay Nabu_, which only activates the microphone): hot words here are evaluated directly against the input text, whether typed or produced by speech-to-text (STT). When an open-ended question, knowledge query, or complex inquiry starts with this prefix (using fuzzy matching with default threshold $\ge 0.85$ and diacritic tolerance), the integration bypasses local smart home intent matching entirely to prevent misclassification, cleanly strips the prefix and leading punctuation, and forwards the prompt directly to your configurable fallback conversation agent (recording `hotword_matched` in diagnostics). If only the hot word itself is typed or spoken, the original text is preserved.
 
-2. **HassIL First**: When `prefer_local_intents` is enabled (the default in Home Assistant), commands are redirected to HassIL before being handled by this integration. When `prefer_local_intents` is turned off, this integration simulates the same logic by using a shortcut to send the raw command directly to HassIL. If HassIL succeeds, its result is returned immediately and canonicalization is skipped; if HassIL cannot handle the input, canonicalization begins.
+2. **HassIL First**: When **Prefer handling commands locally** is enabled (the default in Home Assistant), commands are redirected to HassIL before being handled by this integration. When **Prefer handling commands locally** is turned off, this integration simulates the same logic by using a shortcut to send the raw command directly to HassIL. If HassIL succeeds, its result is returned immediately and canonicalization is skipped; if HassIL cannot handle the input, canonicalization begins.
 
 3. **Text Normalization**: The input is NFKC-normalized, casefolded, stripped of punctuation, and collapsed to a consistent whitespace form. The same process is applied to the input and candidate sentences.
 
@@ -209,17 +209,17 @@ flowchart TD
 
 ## Benchmark Results
 
-The managed-live benchmark runs every query twice against the same Home Assistant fixture: once directly through HassIL and once through Assist Canonicalizer's direct path. To mirror production routing, the reported Assist Canonicalizer result uses the HassIL outcome when it is correct and uses the direct canonicalizer outcome only when HassIL fails. This models both HassIL-first routes: Home Assistant's local-intent pass when `prefer_local_intents` is enabled and Assist Canonicalizer's shortcut when it is disabled. Both runs are evaluated against executable controls for intent, slot, and target resolution.
+The managed-live benchmark runs every query twice against the same Home Assistant fixture: once directly through HassIL and once through Assist Canonicalizer's direct path. To mirror production routing, the reported Assist Canonicalizer result uses the HassIL outcome when it is correct and uses the direct canonicalizer outcome only when HassIL fails. This models both HassIL-first routes: Home Assistant's local-intent pass when **Prefer handling commands locally** is enabled and Assist Canonicalizer's shortcut when it is disabled. Both runs are evaluated against executable controls for intent, slot, and target resolution.
 
 ### Overall Results
 
 <!-- BENCHMARK_OVERALL_START -->
 
-> Benchmark dependency versions: `Python` 3.14.10, `homeassistant` 2026.12.1, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
+> Benchmark dependency versions: `Python` 3.14.11, `homeassistant` 2026.12.3, `hassil` 3.13.1, `home-assistant-intents` 2026.12.1.
 
 | Mode           | Assist Canonicalizer | Direct HassIL | Uplift (%p) | Recovered | Regressions prevented | Mismatch | Fallback | P50 ms | P95 ms |
 | :------------- | -------------------: | ------------: | ----------: | --------: | --------------------: | -------: | -------: | -----: | -----: |
-| `managed_live` |            **93.2%** |         49.8% |       +43.4 |       268 |                     3 |     0.3% |     6.5% |   83.8 |  238.3 |
+| `managed_live` |            **93.2%** |         49.8% |       +43.4 |       268 |                     3 |     0.3% |     6.5% |   84.2 |  230.3 |
 
 <!-- BENCHMARK_OVERALL_END -->
 
@@ -233,11 +233,11 @@ The managed-live benchmark runs every query twice against the same Home Assistan
 
 | Language | Assist Canonicalizer | Direct HassIL | Uplift (%p) | Recovered | Regressions prevented | Mismatch | Fallback | P50 ms | P95 ms |
 | :------- | -------------------: | ------------: | ----------: | --------: | --------------------: | -------: | -------: | -----: | -----: |
-| EN       |            **95.9%** |         49.6% |       +46.3 |        56 |                     0 |     0.0% |     4.1% |   56.8 |  212.2 |
-| DE       |            **91.1%** |         48.8% |       +42.3 |        52 |                     1 |     0.8% |     8.1% |  110.5 |  213.5 |
-| FR       |            **92.4%** |         49.6% |       +42.9 |        51 |                     1 |     0.0% |     7.6% |   95.5 |  269.4 |
-| NL       |            **90.2%** |         50.0% |       +40.2 |        53 |                     1 |     0.8% |     9.1% |   86.1 |  307.1 |
-| VI       |            **96.7%** |         51.2% |       +45.5 |        56 |                     0 |     0.0% |     3.3% |   51.1 |  175.5 |
+| EN       |            **95.9%** |         49.6% |       +46.3 |        56 |                     0 |     0.0% |     4.1% |   56.7 |  193.9 |
+| DE       |            **91.1%** |         48.8% |       +42.3 |        52 |                     1 |     0.8% |     8.1% |  110.6 |  223.4 |
+| FR       |            **92.4%** |         49.6% |       +42.9 |        51 |                     1 |     0.0% |     7.6% |   96.5 |  268.2 |
+| NL       |            **90.2%** |         50.0% |       +40.2 |        53 |                     1 |     0.8% |     9.1% |   85.2 |  334.2 |
+| VI       |            **96.7%** |         51.2% |       +45.5 |        56 |                     0 |     0.0% |     3.3% |   49.3 |  172.3 |
 
 <!-- BENCHMARK_LANGS_END -->
 
@@ -264,9 +264,9 @@ Supported languages are verified across two tiers:
 
 ---
 
-## Developer Tools Actions
+## Actions in Tools
 
-All actions are accessible from **Developer Tools** > **Actions** in Home Assistant.
+All actions are accessible from **Tools** > **Actions** in Home Assistant (called **Developer Tools** > **Actions** in older Home Assistant versions).
 
 When a request produces an unexpected result, these actions show how it was normalized and ranked, what the index contains, and why the request fell back. This makes it easier to identify where matching went wrong.
 

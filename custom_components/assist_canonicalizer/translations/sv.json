@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Konfigurera Assist Canonicalizer för att förbehandla och kanonisera Assist-förfrågningar.",
         "data": {
-          "fallback_agent_id": "Fallback-konversationsagent",
-          "min_confidence": "Minsta matchningssäkerhet",
-          "min_margin": "Baskonfidensmarginal",
-          "enable_hotword": "Aktivera förbikoppling med aktiveringsord",
-          "hotword": "Anpassat aktiveringsord",
-          "hotword_min_confidence": "Träffsäkerhet för aktiveringsord",
-          "intent_routing_mode": "Styrning av avsikter",
-          "intent_routing_list": "Valda avsikter",
-          "intent_routing_allow_exact_match": "Tillåt exakta träffar lokalt"
+          "fallback_agent_id": "Fallback-konversationsagent"
         },
-        "data_description": {
-          "intent_routing_mode": "Stäng av prefer_local_intents i din Assist-pipeline så att förfrågningar når Assist Canonicalizer.",
-          "intent_routing_list": "Blockeringslistan skickar valda avsikter till reservagenten. Listan över tillåtna avsikter skickar alla andra dit.",
-          "intent_routing_allow_exact_match": "Hantera förfrågan lokalt om Home Assistant känner igen originaltexten exakt före eventuella rättelser."
+        "sections": {
+          "confidence": {
+            "name": "Konfidens och marginal",
+            "data": {
+              "min_confidence": "Minsta matchningssäkerhet",
+              "min_margin": "Baskonfidensmarginal"
+            }
+          },
+          "intent_routing": {
+            "name": "Styrning av avsikter",
+            "data": {
+              "intent_routing_mode": "Styrning av avsikter",
+              "intent_routing_list": "Valda avsikter",
+              "intent_routing_allow_exact_match": "Tillåt exakta träffar lokalt"
+            },
+            "data_description": {
+              "intent_routing_mode": "Stäng av \"Föredra lokal hantering av kommandon\" i din Pipeline för Assist så att förfrågningar når Assist Canonicalizer.",
+              "intent_routing_list": "Blockeringslistan skickar valda avsikter till reservagenten. Listan över tillåtna avsikter skickar alla andra dit.",
+              "intent_routing_allow_exact_match": "Hantera förfrågan lokalt om Home Assistant känner igen originaltexten exakt före eventuella rättelser."
+            }
+          },
+          "hotword": {
+            "name": "Aktiveringsord",
+            "data": {
+              "enable_hotword": "Aktivera förbikoppling med aktiveringsord",
+              "hotword": "Anpassat aktiveringsord",
+              "hotword_min_confidence": "Träffsäkerhet för aktiveringsord"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Assist Canonicalizer-alternativ",
         "description": "Konfigurera beteende och inställningar för Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Fallback-konversationsagent",
-          "min_confidence": "Minsta matchningssäkerhet",
-          "min_margin": "Baskonfidensmarginal",
-          "enable_hotword": "Aktivera förbikoppling med aktiveringsord",
-          "hotword": "Anpassat aktiveringsord",
-          "hotword_min_confidence": "Träffsäkerhet för aktiveringsord",
-          "intent_routing_mode": "Styrning av avsikter",
-          "intent_routing_list": "Valda avsikter",
-          "intent_routing_allow_exact_match": "Tillåt exakta träffar lokalt"
+          "fallback_agent_id": "Fallback-konversationsagent"
         },
-        "data_description": {
-          "intent_routing_mode": "Stäng av prefer_local_intents i din Assist-pipeline så att förfrågningar når Assist Canonicalizer.",
-          "intent_routing_list": "Blockeringslistan skickar valda avsikter till reservagenten. Listan över tillåtna avsikter skickar alla andra dit.",
-          "intent_routing_allow_exact_match": "Hantera förfrågan lokalt om Home Assistant känner igen originaltexten exakt före eventuella rättelser."
+        "sections": {
+          "confidence": {
+            "name": "Konfidens och marginal",
+            "data": {
+              "min_confidence": "Minsta matchningssäkerhet",
+              "min_margin": "Baskonfidensmarginal"
+            }
+          },
+          "intent_routing": {
+            "name": "Styrning av avsikter",
+            "data": {
+              "intent_routing_mode": "Styrning av avsikter",
+              "intent_routing_list": "Valda avsikter",
+              "intent_routing_allow_exact_match": "Tillåt exakta träffar lokalt"
+            },
+            "data_description": {
+              "intent_routing_mode": "Stäng av \"Föredra lokal hantering av kommandon\" i din Pipeline för Assist så att förfrågningar når Assist Canonicalizer.",
+              "intent_routing_list": "Blockeringslistan skickar valda avsikter till reservagenten. Listan över tillåtna avsikter skickar alla andra dit.",
+              "intent_routing_allow_exact_match": "Hantera förfrågan lokalt om Home Assistant känner igen originaltexten exakt före eventuella rättelser."
+            }
+          },
+          "hotword": {
+            "name": "Aktiveringsord",
+            "data": {
+              "enable_hotword": "Aktivera förbikoppling med aktiveringsord",
+              "hotword": "Anpassat aktiveringsord",
+              "hotword_min_confidence": "Träffsäkerhet för aktiveringsord"
+            }
+          }
         }
       }
     },

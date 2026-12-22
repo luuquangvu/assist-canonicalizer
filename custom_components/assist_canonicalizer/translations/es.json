@@ -5,20 +5,37 @@
         "title": "Assist Canonicalizer",
         "description": "Configura Assist Canonicalizer para preprocesar y canonizar solicitudes de Assist.",
         "data": {
-          "fallback_agent_id": "Agente de conversación de respaldo",
-          "min_confidence": "Confianza mínima de coincidencia",
-          "min_margin": "Margen base de confianza",
-          "enable_hotword": "Habilitar omisión por palabra de activación",
-          "hotword": "Palabra de activación personalizada",
-          "hotword_min_confidence": "Confianza de coincidencia de palabra de activación",
-          "intent_routing_mode": "Enrutamiento de intenciones",
-          "intent_routing_list": "Intenciones seleccionadas",
-          "intent_routing_allow_exact_match": "Permitir coincidencias exactas locales"
+          "fallback_agent_id": "Agente de conversación de respaldo"
         },
-        "data_description": {
-          "intent_routing_mode": "Desactiva prefer_local_intents en tu flujo de Assist para que las solicitudes lleguen a Assist Canonicalizer.",
-          "intent_routing_list": "La lista de bloqueo envía las intenciones seleccionadas al agente de respaldo. La lista de permitidas le envía todas las demás.",
-          "intent_routing_allow_exact_match": "Procesa la solicitud localmente si Home Assistant reconoce exactamente el texto original antes de cualquier corrección."
+        "sections": {
+          "confidence": {
+            "name": "Confianza y margen",
+            "data": {
+              "min_confidence": "Confianza mínima de coincidencia",
+              "min_margin": "Margen base de confianza"
+            }
+          },
+          "intent_routing": {
+            "name": "Enrutamiento de intenciones",
+            "data": {
+              "intent_routing_mode": "Enrutamiento de intenciones",
+              "intent_routing_list": "Intenciones seleccionadas",
+              "intent_routing_allow_exact_match": "Permitir coincidencias exactas locales"
+            },
+            "data_description": {
+              "intent_routing_mode": "Desactiva \"Preferir manejar comandos localmente\" en el Pipeline de Assist para que las solicitudes lleguen a Assist Canonicalizer.",
+              "intent_routing_list": "La lista de bloqueo envía las intenciones seleccionadas al agente de respaldo. La lista de permitidas le envía todas las demás.",
+              "intent_routing_allow_exact_match": "Procesa la solicitud localmente si Home Assistant reconoce exactamente el texto original antes de cualquier corrección."
+            }
+          },
+          "hotword": {
+            "name": "Palabra de activación",
+            "data": {
+              "enable_hotword": "Habilitar omisión por palabra de activación",
+              "hotword": "Palabra de activación personalizada",
+              "hotword_min_confidence": "Confianza de coincidencia de palabra de activación"
+            }
+          }
         }
       }
     },
@@ -36,20 +53,37 @@
         "title": "Opciones de Assist Canonicalizer",
         "description": "Configure el comportamiento y los ajustes de Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Agente de conversación de respaldo",
-          "min_confidence": "Confianza mínima de coincidencia",
-          "min_margin": "Margen base de confianza",
-          "enable_hotword": "Habilitar omisión por palabra de activación",
-          "hotword": "Palabra de activación personalizada",
-          "hotword_min_confidence": "Confianza de coincidencia de palabra de activación",
-          "intent_routing_mode": "Enrutamiento de intenciones",
-          "intent_routing_list": "Intenciones seleccionadas",
-          "intent_routing_allow_exact_match": "Permitir coincidencias exactas locales"
+          "fallback_agent_id": "Agente de conversación de respaldo"
         },
-        "data_description": {
-          "intent_routing_mode": "Desactiva prefer_local_intents en tu flujo de Assist para que las solicitudes lleguen a Assist Canonicalizer.",
-          "intent_routing_list": "La lista de bloqueo envía las intenciones seleccionadas al agente de respaldo. La lista de permitidas le envía todas las demás.",
-          "intent_routing_allow_exact_match": "Procesa la solicitud localmente si Home Assistant reconoce exactamente el texto original antes de cualquier corrección."
+        "sections": {
+          "confidence": {
+            "name": "Confianza y margen",
+            "data": {
+              "min_confidence": "Confianza mínima de coincidencia",
+              "min_margin": "Margen base de confianza"
+            }
+          },
+          "intent_routing": {
+            "name": "Enrutamiento de intenciones",
+            "data": {
+              "intent_routing_mode": "Enrutamiento de intenciones",
+              "intent_routing_list": "Intenciones seleccionadas",
+              "intent_routing_allow_exact_match": "Permitir coincidencias exactas locales"
+            },
+            "data_description": {
+              "intent_routing_mode": "Desactiva \"Preferir manejar comandos localmente\" en el Pipeline de Assist para que las solicitudes lleguen a Assist Canonicalizer.",
+              "intent_routing_list": "La lista de bloqueo envía las intenciones seleccionadas al agente de respaldo. La lista de permitidas le envía todas las demás.",
+              "intent_routing_allow_exact_match": "Procesa la solicitud localmente si Home Assistant reconoce exactamente el texto original antes de cualquier corrección."
+            }
+          },
+          "hotword": {
+            "name": "Palabra de activación",
+            "data": {
+              "enable_hotword": "Habilitar omisión por palabra de activación",
+              "hotword": "Palabra de activación personalizada",
+              "hotword_min_confidence": "Confianza de coincidencia de palabra de activación"
+            }
+          }
         }
       }
     },
