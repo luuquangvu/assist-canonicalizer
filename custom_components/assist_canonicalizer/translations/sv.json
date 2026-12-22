@@ -5,7 +5,7 @@
         "title": "Assist Canonicalizer",
         "description": "Konfigurera Assist Canonicalizer för att förbehandla och kanonisera Assist-förfrågningar.",
         "data": {
-          "fallback_agent_id": "Fallback-Konversationsagent"
+          "fallback_agent_id": "Fallback-konversationsagent"
         },
         "sections": {
           "confidence": {
@@ -53,7 +53,7 @@
         "title": "Assist Canonicalizer-alternativ",
         "description": "Konfigurera beteende och inställningar för Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Fallback-Konversationsagent"
+          "fallback_agent_id": "Fallback-konversationsagent"
         },
         "sections": {
           "confidence": {

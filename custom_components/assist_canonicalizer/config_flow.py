@@ -128,7 +128,7 @@ def _routing_errors(
     mode = values.get(ConfigKey.INTENT_ROUTING_MODE, IntentRoutingMode.DISABLED)
     if mode != IntentRoutingMode.DISABLED:
         if not routing_intents(values.get(ConfigKey.INTENT_ROUTING_LIST)):
-            errors[ConfigKey.INTENT_ROUTING_LIST.value] = "intent_routing_empty"
+            errors[_SECTION_INTENT_ROUTING] = "intent_routing_empty"
         if not is_valid_routing_fallback(hass, entry, values.get(ConfigKey.FALLBACK_AGENT_ID)):
             errors[ConfigKey.FALLBACK_AGENT_ID.value] = "intent_routing_fallback"
     return errors

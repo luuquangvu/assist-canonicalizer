@@ -24,7 +24,7 @@
             },
             "data_description": {
               "intent_routing_mode": "Tắt \"Ưu tiên xử lý lệnh cục bộ\" trong Đường ống Assist để yêu cầu đến được Assist Canonicalizer.",
-              "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến tác nhân dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến tác nhân đó.",
+              "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến nhân viên hội thoại dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến nhân viên hội thoại đó.",
               "intent_routing_allow_exact_match": "Xử lý yêu cầu cục bộ nếu Home Assistant nhận diện chính xác văn bản gốc trước khi chỉnh sửa."
             }
           },
@@ -44,7 +44,7 @@
     },
     "error": {
       "intent_routing_empty": "Chọn ít nhất một ý định.",
-      "intent_routing_fallback": "Chọn một tác nhân dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
+      "intent_routing_fallback": "Chọn một nhân viên hội thoại dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
     }
   },
   "options": {
@@ -72,7 +72,7 @@
             },
             "data_description": {
               "intent_routing_mode": "Tắt \"Ưu tiên xử lý lệnh cục bộ\" trong Đường ống Assist để yêu cầu đến được Assist Canonicalizer.",
-              "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến tác nhân dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến tác nhân đó.",
+              "intent_routing_list": "Danh sách chặn chuyển các ý định đã chọn đến nhân viên hội thoại dự phòng. Danh sách cho phép chuyển tất cả ý định còn lại đến nhân viên hội thoại đó.",
               "intent_routing_allow_exact_match": "Xử lý yêu cầu cục bộ nếu Home Assistant nhận diện chính xác văn bản gốc trước khi chỉnh sửa."
             }
           },
@@ -89,7 +89,7 @@
     },
     "error": {
       "intent_routing_empty": "Chọn ít nhất một ý định.",
-      "intent_routing_fallback": "Chọn một tác nhân dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
+      "intent_routing_fallback": "Chọn một nhân viên hội thoại dự phòng khả dụng khác Home Assistant và Assist Canonicalizer."
     }
   },
   "selector": {
@@ -103,7 +103,7 @@
   },
   "services": {
     "set_fallback_agent": {
-      "name": "Đặt tác nhân dự phòng",
+      "name": "Đặt nhân viên hội thoại dự phòng",
       "description": "Thay đổi nhân viên hội thoại dự phòng dùng cho các yêu cầu tiếp theo.",
       "fields": {
         "agent_id": {

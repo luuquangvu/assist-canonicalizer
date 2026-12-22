@@ -89,12 +89,13 @@ def test_prefer_local_intents_uses_home_assistant_label() -> None:
     english = orjson.loads((TRANSLATIONS_DIR / "en.json").read_bytes())
 
     for document in (strings, english):
-        description = document["config"]["step"]["user"]["sections"]["intent_routing"][
-            "data_description"
-        ]["intent_routing_mode"]
-        assert "prefer_local_intents" not in description
-        assert '"Prefer handling commands locally"' in description
-        assert "Assist pipeline" in description
+        for flow, step in (("config", "user"), ("options", "init")):
+            description = document[flow]["step"][step]["sections"]["intent_routing"][
+                "data_description"
+            ]["intent_routing_mode"]
+            assert "prefer_local_intents" not in description
+            assert '"Prefer handling commands locally"' in description
+            assert "Assist pipeline" in description
 
     for translation_file in get_translation_files():
         assert "prefer_local_intents" not in translation_file.read_text(encoding="utf-8")
@@ -129,6 +130,8 @@ def test_readmes_use_home_assistant_ui_terms() -> None:
         "**Công cụ** > **Hành động**",
     ):
         assert label in vietnamese
+
+    assert "tác nhân" not in vietnamese.lower()
 
     for english_anchor in (
         "(Settings)",

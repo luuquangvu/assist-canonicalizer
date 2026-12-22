@@ -24,7 +24,7 @@
             },
             "data_description": {
               "intent_routing_mode": "Отключите \"Предпочитать локальную обработку команд\" в разделе \"Обработчик Assist\", чтобы запросы поступали в Assist Canonicalizer.",
-              "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
+              "intent_routing_list": "Список блокировки направляет резервной диалоговой системе выбранные намерения, а список разрешённых — все остальные.",
               "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
             }
           },
@@ -44,7 +44,7 @@
     },
     "error": {
       "intent_routing_empty": "Выберите хотя бы одно намерение.",
-      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
+      "intent_routing_fallback": "Выберите доступную резервную диалоговую систему, кроме Home Assistant и Assist Canonicalizer."
     }
   },
   "options": {
@@ -72,7 +72,7 @@
             },
             "data_description": {
               "intent_routing_mode": "Отключите \"Предпочитать локальную обработку команд\" в разделе \"Обработчик Assist\", чтобы запросы поступали в Assist Canonicalizer.",
-              "intent_routing_list": "Список блокировки направляет резервному агенту выбранные намерения, а список разрешённых — все остальные.",
+              "intent_routing_list": "Список блокировки направляет резервной диалоговой системе выбранные намерения, а список разрешённых — все остальные.",
               "intent_routing_allow_exact_match": "Обрабатывать запрос локально, если Home Assistant точно распознаёт исходный текст до внесения исправлений."
             }
           },
@@ -89,7 +89,7 @@
     },
     "error": {
       "intent_routing_empty": "Выберите хотя бы одно намерение.",
-      "intent_routing_fallback": "Выберите доступного резервного агента, кроме Home Assistant и Assist Canonicalizer."
+      "intent_routing_fallback": "Выберите доступную резервную диалоговую систему, кроме Home Assistant и Assist Canonicalizer."
     }
   },
   "selector": {
@@ -103,7 +103,7 @@
   },
   "services": {
     "set_fallback_agent": {
-      "name": "Назначить резервного агента",
+      "name": "Назначить резервную диалоговую систему",
       "description": "Изменяет резервную диалоговую систему для последующих запросов.",
       "fields": {
         "agent_id": {

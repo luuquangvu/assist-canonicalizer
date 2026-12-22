@@ -303,7 +303,7 @@ async def test_setup_validates_routing_and_retains_input() -> None:
         await flow.async_step_user(values)
         create.assert_not_called()
         assert show.call_args.kwargs["errors"] == {
-            "intent_routing_list": "intent_routing_empty",
+            "intent_routing": "intent_routing_empty",
             "fallback_agent_id": "intent_routing_fallback",
         }
         defaults = show.call_args.kwargs["data_schema"]({})
@@ -359,6 +359,52 @@ async def test_setup_flattens_section_input_into_flat_config() -> None:
 
 
 @pytest.mark.asyncio
+async def test_options_flattens_section_input_into_flat_options() -> None:
+    """Store sectioned options using the existing flat configuration keys."""
+    entry = MockConfigEntry(
+        domain="assist_canonicalizer",
+        entry_id="test_entry_id",
+        data={},
+        options={},
+    )
+    flow = AssistCanonicalizerOptionsFlow(entry)
+    flow.hass = MagicMock()
+    section_input: dict[str, object] = {
+        "fallback_agent_id": HOME_ASSISTANT_AGENT,
+        "confidence": {"min_confidence": 0.6, "min_margin": 0.05},
+        "intent_routing": {
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+        },
+        "hotword": {
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    }
+    with (
+        patch.object(flow, "async_show_form"),
+        patch.object(flow, "async_create_entry") as create,
+    ):
+        await flow.async_step_init(section_input)
+    create.assert_called_once_with(
+        title="",
+        data={
+            "fallback_agent_id": HOME_ASSISTANT_AGENT,
+            "min_confidence": 0.6,
+            "min_margin": 0.05,
+            "intent_routing_mode": "disabled",
+            "intent_routing_list": [],
+            "intent_routing_allow_exact_match": False,
+            "enable_hotword": True,
+            "hotword": ["Jarvis"],
+            "hotword_min_confidence": 0.9,
+        },
+    )
+
+
+@pytest.mark.asyncio
 async def test_options_validate_effective_routing_settings() -> None:
     """Validate partial changes against existing data and preserve unrelated options."""
     entry = MockConfigEntry(
@@ -381,7 +427,7 @@ async def test_options_validate_effective_routing_settings() -> None:
         ),
     ):
         await flow.async_step_init({"intent_routing_list": []})
-        assert show.call_args.kwargs["errors"] == {"intent_routing_list": "intent_routing_empty"}
+        assert show.call_args.kwargs["errors"] == {"intent_routing": "intent_routing_empty"}
         await flow.async_step_init({"fallback_agent_id": entry.entry_id})
         assert show.call_args.kwargs["errors"] == {"fallback_agent_id": "intent_routing_fallback"}
         create.assert_not_called()

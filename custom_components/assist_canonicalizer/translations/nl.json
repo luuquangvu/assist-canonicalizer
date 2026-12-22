@@ -5,7 +5,7 @@
         "title": "Assist Canonicalizer",
         "description": "Configureer Assist Canonicalizer om Assist-verzoeken voor te verwerken en te canoniseren.",
         "data": {
-          "fallback_agent_id": "Fallback-Gespreksagent"
+          "fallback_agent_id": "Fallback-gespreksagent"
         },
         "sections": {
           "confidence": {
@@ -53,7 +53,7 @@
         "title": "Assist Canonicalizer-opties",
         "description": "Configureer het gedrag en de instellingen voor Assist Canonicalizer.",
         "data": {
-          "fallback_agent_id": "Fallback-Gespreksagent"
+          "fallback_agent_id": "Fallback-gespreksagent"
         },
         "sections": {
           "confidence": {
