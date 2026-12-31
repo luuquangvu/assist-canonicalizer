@@ -160,6 +160,21 @@ class _PreflightState:
     pending_decision: ConfidenceGateDecision | None
 
 
+def _pipeline_needs_local_pass(hass: HomeAssistant, user_input: ConversationInput) -> bool:
+    """Check the active run; the configured default pipeline may be unrelated."""
+    from homeassistant.components.assist_pipeline.const import DOMAIN as PIPELINE_DOMAIN
+
+    # Core exposes pipeline configurations but no lookup by request context.
+    pipeline_runs = getattr(hass.data.get(PIPELINE_DOMAIN), "pipeline_runs", None)
+    if pipeline_runs is None or not user_input.context:
+        return False
+    for runs in getattr(pipeline_runs, "_pipeline_runs", {}).values():
+        for run in runs.values():
+            if run.context and run.context.id == user_input.context.id:
+                return not run.pipeline.prefer_local_intents
+    return False
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -384,24 +399,7 @@ class AssistCanonicalizerConversationEntity(
         old_len = len(chat_log.content) if chat_log is not None else None
 
         try:
-            from homeassistant.components.assist_pipeline.const import DOMAIN as PIPELINE_DOMAIN
-
-            pipeline_data = self.hass.data.get(PIPELINE_DOMAIN)
-            current_pipeline = None
-            if (
-                pipeline_data
-                and user_input.context
-                and (pipeline_runs := getattr(pipeline_data, "pipeline_runs", None))
-            ):
-                for runs_dict in getattr(pipeline_runs, "_pipeline_runs", {}).values():
-                    for run in runs_dict.values():
-                        if run.context and run.context.id == user_input.context.id:
-                            current_pipeline = run.pipeline
-                            break
-                    if current_pipeline:
-                        break
-
-            if current_pipeline is None or getattr(current_pipeline, "prefer_local_intents", False):
+            if not _pipeline_needs_local_pass(self.hass, user_input):
                 return None
 
             shortcut_result = await self._delegate_with_capture(
@@ -849,7 +847,12 @@ class AssistCanonicalizerConversationEntity(
             and device_id is not None
             and (device_entry := reg_device.async_get(device_id)) is not None
         ):
-            area_id = getattr(device_entry, "area_id", None)
+            effective_area = getattr(device_registry, "async_get_effective_area_id", None)
+            area_id = (
+                effective_area(self.hass, device_entry)
+                if effective_area is not None
+                else device_entry.area_id
+            )
 
         return None if area_id is None else reg_area.async_get_area(area_id)
 

@@ -1035,6 +1035,19 @@ def test_latest_matched_pair_fetches_version_specific_metadata_when_root_info_la
     }
 
 
+def test_yanked_releases_are_excluded_from_latest_and_harness_matching() -> None:
+    """Keep a mixed release eligible while rejecting fully yanked releases."""
+    releases: dict[str, object] = {
+        "2027.1.0b1": [{"yanked": True}],
+        "2027.1.0b0": [{"yanked": True}, {"yanked": False}],
+    }
+    payload = {"releases": releases}
+    latest = validate_compatibility._newest_published_version(payload, "homeassistant")
+    assert latest == "2027.1.0b0"
+    assert not validate_compatibility._ha_release_is_published(releases, "2027.1.0b1")
+    assert validate_compatibility._ha_release_is_published(releases, "2027.1.0b0")
+
+
 def test_published_versions_descending_sorts_semantically_not_lexicographically() -> None:
     """Versions must be sorted by PEP 440 semantics, not lexicographical string ordering."""
     payload = {
