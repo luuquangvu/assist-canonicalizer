@@ -4,13 +4,9 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-from homeassistant.core import State
-from homeassistant.helpers.entity_registry import RegistryEntry
-
 import custom_components.assist_canonicalizer.registry as registry
 from custom_components.assist_canonicalizer.registry import (
     _area_names,
-    _entity_names,
     _entry_names_and_aliases,
     _exposed_entity_names_by_domain,
     _floor_names,
@@ -65,103 +61,6 @@ def test_entry_names_and_aliases_excludes_registry_ids() -> None:
     assert names == ("Kitchen Room", "Bếp")
 
 
-def test_entity_names_extraction() -> None:
-    """Test extracting spoke entity names and aliases."""
-    hass = MagicMock()
-    entry = SimpleNamespace(
-        aliases={"Legacy Alias"},
-        name="My Device",
-        original_name="Orig Device",
-    )
-    state = SimpleNamespace(name="State Device")
-
-    with patch.object(
-        registry.entity_registry, "async_get_entity_aliases", create=True
-    ) as mock_get_aliases:
-        mock_get_aliases.return_value = [" Alias1 ", "Alias2"]
-        names = list(_entity_names(hass, cast(RegistryEntry, entry), cast(State, state)))
-        assert "Alias1" in names
-        assert " Alias1 " not in names
-        assert "My Device" in names
-
-        mock_get_aliases.side_effect = AttributeError
-        names = list(_entity_names(hass, cast(RegistryEntry, entry), cast(State, state)))
-        assert "Legacy Alias" in names
-        assert "My Device" in names
-
-        names = list(_entity_names(hass, None, cast(State, state)))
-        assert "State Device" in names
-
-        mock_get_aliases.side_effect = None
-        mock_get_aliases.return_value = []
-        entry_without_names = SimpleNamespace(name=None, original_name=None)
-        names = list(
-            _entity_names(
-                hass,
-                cast(RegistryEntry, entry_without_names),
-                cast(State, state),
-            )
-        )
-        assert names == ["State Device"]
-
-        entry_with_blank_name = SimpleNamespace(name="   ", original_name=" Orig Device ")
-        names = list(
-            _entity_names(
-                hass,
-                cast(RegistryEntry, entry_with_blank_name),
-                cast(State, state),
-            )
-        )
-        assert names == ["Orig Device"]
-
-
-def test_entity_names_prefers_helper_aliases_over_entry_aliases() -> None:
-    """Use helper aliases exclusively when the installed HA provides them."""
-    hass = MagicMock()
-    entry = SimpleNamespace(
-        aliases=("Entry Alias",),
-        name="My Device",
-        original_name=None,
-    )
-    state = SimpleNamespace(name="State Device")
-
-    with patch.object(
-        registry.entity_registry,
-        "async_get_entity_aliases",
-        return_value=[" Helper Alias "],
-        create=True,
-    ) as mock_get_aliases:
-        names = list(_entity_names(hass, cast(RegistryEntry, entry), cast(State, state)))
-
-    assert names == ["Helper Alias", "My Device"]
-    assert "Entry Alias" not in names
-    mock_get_aliases.assert_called_once_with(hass, entry, allow_empty=False)
-
-
-def test_entity_names_treats_single_string_aliases_as_one_value() -> None:
-    """Do not split lone entry or helper alias strings into characters."""
-    hass = MagicMock()
-    entry = SimpleNamespace(
-        aliases="Entry Alias",
-        name=None,
-        original_name=None,
-    )
-    state = SimpleNamespace(name="State Device")
-
-    with patch.object(registry.entity_registry, "async_get_entity_aliases", None, create=True):
-        names = list(_entity_names(hass, cast(RegistryEntry, entry), cast(State, state)))
-    assert names == ["Entry Alias"]
-
-    with patch.object(
-        registry.entity_registry,
-        "async_get_entity_aliases",
-        return_value="Helper Alias",
-        create=True,
-    ):
-        names = list(_entity_names(hass, cast(RegistryEntry, entry), cast(State, state)))
-    assert names == ["Helper Alias"]
-
-
 def test_build_registry_slot_values_non_string_domains() -> None:
     """Test build_registry_slot_values ignores non-string or empty domain keys."""
     slot_values = build_registry_slot_values(
@@ -187,7 +86,7 @@ def test_exposed_entity_names_by_domain_normal() -> None:
 
     # Mock entity registry
     mock_entity_registry = MagicMock()
-    entry_1 = SimpleNamespace(name="Kitchen Light Entry", original_name="Kitchen Light Orig")
+    entry_1 = SimpleNamespace(aliases=["alias_kitchen"])
     mock_entity_registry.async_get = MagicMock(
         side_effect=lambda eid: entry_1 if eid == "light.kitchen" else None
     )
@@ -208,14 +107,7 @@ def test_exposed_entity_names_by_domain_normal() -> None:
     # Patch registry functions/attributes
     with (
         patch.object(registry.entity_registry, "async_get", return_value=mock_entity_registry),
-        patch.object(
-            registry.entity_registry,
-            "async_get_entity_aliases",
-            side_effect=lambda hass, entry, allow_empty: (
-                ["alias_kitchen"] if entry == entry_1 else []
-            ),
-            create=True,
-        ),
+        patch.object(registry.intent, "async_get_entity_aliases", None, create=True),
         patch.object(registry.area_registry, "async_get", return_value=mock_area_registry),
         patch.object(registry.floor_registry, "async_get", return_value=mock_floor_registry),
         patch.object(registry, "async_should_expose", return_value=True),
@@ -246,6 +138,7 @@ def _test_exposed_entity_names_by_domain_normal(hass: Any) -> None:
     assert "light" in exposed
     assert "switch" in exposed
     assert "alias_kitchen" in exposed["light"]
+    assert "Kitchen Light" in exposed["light"]
     assert "Bedroom Switch" in exposed["switch"]
 
     # Test area_names

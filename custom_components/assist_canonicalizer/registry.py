@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Iterable, Mapping
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import area_registry, entity_registry, floor_registry
+from homeassistant.helpers import area_registry, entity_registry, floor_registry, intent
 
 from .const import (
     AREA_SLOT_NAMES,
@@ -108,40 +107,18 @@ def _entity_names(
     entry: entity_registry.RegistryEntry | None,
     state: State,
 ) -> Iterable[str]:
-    """Yield spoken entity names from registry aliases or state names."""
-    has_yielded = False
+    """Use Assist's spoken names, respecting an explicitly empty alias list."""
+    get_aliases = getattr(intent, "async_get_entity_aliases", None)
+    if get_aliases is not None:
+        yield from get_aliases(hass, entry, state=state)
+        return
+
+    # Older Assist versions always include the state name alongside aliases.
     if entry is not None:
-        entry_aliases = getattr(entry, "aliases", ())
-        aliases: Iterable[object]
-        if isinstance(entry_aliases, str):
-            aliases = (entry_aliases,)
-        elif isinstance(entry_aliases, Iterable):
-            aliases = entry_aliases
-        else:
-            aliases = ()
-        get_entity_aliases = getattr(entity_registry, "async_get_entity_aliases", None)
-        if callable(get_entity_aliases):
-            with contextlib.suppress(AttributeError, RuntimeError, ValueError):
-                helper_aliases = get_entity_aliases(hass, entry, allow_empty=False)
-                if isinstance(helper_aliases, str):
-                    aliases = (helper_aliases,)
-                elif isinstance(helper_aliases, Iterable):
-                    aliases = helper_aliases
-        for alias in aliases:
-            with contextlib.suppress(AttributeError, RuntimeError, ValueError):
-                if isinstance(alias, str) and (cleaned_alias := alias.strip()):
-                    yield cleaned_alias
-                    has_yielded = True
-        name = _stripped_or_none(getattr(entry, "name", None)) or _stripped_or_none(
-            getattr(entry, "original_name", None)
-        )
-        if name is not None:
-            yield name
-            has_yielded = True
-    if not has_yielded:
-        state_name = getattr(state, "name", None)
-        if isinstance(state_name, str):
-            yield state_name
+        for alias in entry.aliases:
+            if isinstance(alias, str) and alias.strip():
+                yield alias.strip()
+    yield state.name
 
 
 def _area_names(hass: HomeAssistant) -> tuple[str, ...]:
@@ -151,14 +128,6 @@ def _area_names(hass: HomeAssistant) -> tuple[str, ...]:
     except (AttributeError, RuntimeError):
         return ()
     return tuple(_deduplicate_texts(_entry_names_and_aliases(areas)))
-
-
-def _stripped_or_none(value: object) -> str | None:
-    """Return stripped text when non-empty, otherwise None."""
-    if not isinstance(value, str):
-        return None
-    stripped = value.strip()
-    return stripped or None
 
 
 def _floor_names(hass: HomeAssistant) -> tuple[str, ...]:

@@ -12,7 +12,7 @@ from homeassistant.components.conversation.const import HOME_ASSISTANT_AGENT
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context, HomeAssistant, SupportsResponse, callback
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import area_registry, entity_registry, floor_registry
+from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -25,14 +25,19 @@ from custom_components.assist_canonicalizer.const import (
     ConfigKey,
     ServiceName,
 )
+from custom_components.assist_canonicalizer.conversation import (
+    AssistCanonicalizerConversationEntity,
+)
 from custom_components.assist_canonicalizer.recognition import (
     RecognitionKind,
     async_observe_delegated_text,
 )
+from custom_components.assist_canonicalizer.registry import async_registry_slot_values
 from custom_components.assist_canonicalizer.runtime import CanonicalizerRuntime
 from tests.ha_test_harness import MockConfigEntry, async_fire_time_changed
 
 pytestmark = pytest.mark.compatibility
+_COMPUTED_NAME = getattr(entity_registry, "COMPUTED_NAME", None)
 
 
 @pytest.mark.asyncio
@@ -314,7 +319,10 @@ async def test_compatibility_registry_and_observation(
     assert not observation.unmatched_entities
 
     runtime = hass.data[DOMAIN][entry.entry_id][DATA_RUNTIME]
-    assert "Compatibility Test Light" in runtime.registry_slot_values["name"]
+    assert "Compatibility Test Light" not in runtime.registry_slot_values["name"]
+    assert ("Compatibility State Light" in runtime.registry_slot_values["name"]) == (
+        _COMPUTED_NAME is None
+    )
     assert "Compatibility Lamp Alias" in runtime.registry_slot_values["name"]
     assert "compatibility_test_area" in runtime.registry_slot_values["area"]
     assert "compatibility_test_floor" in runtime.registry_slot_values["floor"]
@@ -361,7 +369,8 @@ async def test_compatibility_registry_and_observation(
 
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
     await hass.async_block_till_done()
-    assert "Updated Test Light" in runtime.registry_slot_values["name"]
+    assert "Updated Test Light" not in runtime.registry_slot_values["name"]
+    assert "Compatibility Lamp Alias" not in runtime.registry_slot_values["name"]
     assert "Updated Compatibility Alias" in runtime.registry_slot_values["name"]
     assert "Updated Test Area" in runtime.registry_slot_values["area"]
     assert "Updated Test Floor" in runtime.registry_slot_values["floor"]
@@ -372,7 +381,7 @@ async def test_compatibility_registry_and_observation(
     await hass.async_block_till_done()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
     await hass.async_block_till_done()
-    assert "Updated Unexposed Switch" in runtime.registry_slot_values["name"]
+    assert "Updated Unexposed Switch" not in runtime.registry_slot_values["name"]
     assert "Updated Unexposed Alias" in runtime.registry_slot_values["name"]
 
     async_expose_entity(hass, "conversation", unexposed_entity.entity_id, False)
@@ -390,6 +399,80 @@ async def test_compatibility_registry_and_observation(
     await hass.async_block_till_done()
     assert runtime.registry_generation == generation_after_unload
     assert runtime.rebuild_timer_cancel is None
+
+
+async def test_spoken_names(
+    hass: HomeAssistant, entity_registry: entity_registry.EntityRegistry
+) -> None:
+    """Respect empty aliases and explicit computed names on Core versions supporting them."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, conversation.DOMAIN, {})
+    light = entity_registry.async_get_or_create("light", "test", "desk")
+    hass.states.async_set(light.entity_id, "off", {"friendly_name": "State Lamp"})
+    async_expose_entity(hass, "conversation", light.entity_id, True)
+    entity_registry.async_update_entity(light.entity_id, aliases=[], name="Desk Lamp")
+    names = async_registry_slot_values(hass).get("name", ())
+    assert "Desk Lamp" not in names
+    if _COMPUTED_NAME is None:
+        assert "State Lamp" in names
+        return
+    assert "State Lamp" not in names
+    entity_registry.async_update_entity(light.entity_id, aliases=[_COMPUTED_NAME, "Desk Alias"])
+    names = async_registry_slot_values(hass)["name"]
+    assert "Desk Lamp" in names
+    assert "Desk Alias" in names
+    assert "State Lamp" not in names
+
+
+async def test_request_device_area(
+    hass: HomeAssistant,
+    device_registry: device_registry.DeviceRegistry,
+    entity_registry: entity_registry.EntityRegistry,
+    area_registry: area_registry.AreaRegistry,
+) -> None:
+    """Resolve a real device, inherited child area and satellite override."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    agent = AssistCanonicalizerConversationEntity(entry, CanonicalizerRuntime())
+    agent.hass = hass
+    parent = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "parent")}, suggested_area="Office"
+    )
+    fields: dict[str, Any] = {}
+    params = inspect.signature(conversation.ConversationInput).parameters
+    if "satellite_id" in params:
+        fields["satellite_id"] = None
+    request = conversation.ConversationInput(
+        text="mute",
+        context=Context(),
+        conversation_id=None,
+        device_id=parent.id,
+        language="en",
+        agent_id=entry.entry_id,
+        **fields,
+    )
+    office = area_registry.async_get_area_by_name("Office")
+    assert office is not None
+    assert agent._area_from_user_input(request) == office
+    create_child = getattr(device_registry, "async_get_or_create_child", None)
+    if create_child is not None:
+        child = create_child(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, "child")},
+            parent_device_id=parent.id,
+        )
+        request.device_id = child.id
+        assert agent._area_from_user_input(request) == office
+    if "satellite_id" in params:
+        kitchen = area_registry.async_get_or_create("Kitchen")
+        satellite = entity_registry.async_get_or_create(
+            "assist_satellite", "test", "satellite", device_id=parent.id
+        )
+        entity_registry.async_update_entity(
+            satellite.entity_id, name="Microphone", area_id=kitchen.id
+        )
+        request.satellite_id = satellite.entity_id
+        assert agent._area_from_user_input(request) == kitchen
 
 
 @pytest.mark.asyncio
